@@ -1,6 +1,6 @@
 # Dynamic Island PC
 
-A Dynamic Island for Windows: a small floating pill that shows what is playing, the time, the weather and the battery, and opens into a panel with everyday tools. The interface is in Brazilian Portuguese.
+A Dynamic Island for Windows: a small floating pill that shows what is playing, the time, the weather and the battery, keeps your files, copies and timer at hand, and opens into a panel with everyday tools. The interface is in Brazilian Portuguese.
 
 ![Dynamic Island](docs/screenshot.png)
 
@@ -16,6 +16,8 @@ Requires Windows 10 (2004 or later) or 11, 64-bit, and the [.NET 6 Desktop Runti
 - **Double-click** the island, or press **Ctrl+Alt+Space**, to open and close it. **Esc** also closes it.
 - **Drag** it anywhere. Near an edge it opens towards the free side and stays inside the monitor.
 - **Mouse wheel** over the island changes the volume.
+- **Drop files** on the island to keep them there, then drag them out to another app.
+- **Click the clock** in the open island for the timer.
 - With the island open: **Ctrl+Left / Ctrl+Right** for previous/next track, **Ctrl+P** to play or pause.
 
 ## Tabs
@@ -26,13 +28,18 @@ Requires Windows 10 (2004 or later) or 11, 64-bit, and the [.NET 6 Desktop Runti
 | Aura | AI chat, plus instant offline math |
 | Buscar | Finds files and apps, including Microsoft Store apps |
 | Atalhos | App shortcuts. Right-click or Delete removes one |
+| Arquivos | File tray: drop files, drag them out later, one or all. Converts documents and images |
+| Copiados | Last 30 copied texts, links, images and files. Click to copy again |
 | Traduzir | Select text on the screen to read and translate it |
-| Converter | Converts documents and images. Drag a file onto the island |
-| Sistema | Weather, CPU, memory, battery, screen recording to MP4, start with Windows |
+| Sistema | Weather, CPU, memory, battery, screen recording to MP4, start with Windows, alerts, hide in full screen |
+| Clock | Timer with focus and break presets, shown on the closed island |
 
 ## Good to know
 
 - The AI uses a free service that allows about one answer every 45 seconds. The app waits and retries by itself.
+- The file tray only keeps paths. Your files stay where they are.
+- Copy history stays in memory, is never saved or sent, and skips copies that password managers mark as private. It can be turned off.
+- The island hides while a game or video is in full screen on the same monitor. Alerts show charger, low battery and Bluetooth changes.
 - Screen recordings have no sound. They are saved in `Videos\Dynamic Island`.
 - AI questions, text to translate, music searches and the weather city are sent to online services. A simple click in the translator, without selecting an area, translates the whole screen.
 

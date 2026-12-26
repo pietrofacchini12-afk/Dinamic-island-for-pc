@@ -20,9 +20,6 @@ using Brush = System.Windows.Media.Brush;
 using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
 using ComboBox = System.Windows.Controls.ComboBox;
-using DataFormats = System.Windows.DataFormats;
-using DragDropEffects = System.Windows.DragDropEffects;
-using DragEventArgs = System.Windows.DragEventArgs;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using ListBox = System.Windows.Controls.ListBox;
 
@@ -89,7 +86,7 @@ namespace DynamicIsland
             UpdateClock();
             ShowMedia(new MediaInfo());
 
-            _clockTimer.Tick += (s, a) => { UpdateClock(); UpdateSongProgress(); };
+            _clockTimer.Tick += (s, a) => { UpdateClock(); UpdateSongProgress(); UpdateTimer(); UpdateFullScreen(); };
             _weatherTimer.Tick += async (s, a) => await UpdateWeatherAsync();
             _musicSearchTimer.Tick += async (s, a) => { _musicSearchTimer.Stop(); await SearchMusicAsync(); };
             _volumeTimer.Tick += (s, a) => SyncVolume();
@@ -99,6 +96,7 @@ namespace DynamicIsland
             _weatherTimer.Start();
             _volumeTimer.Start();
 
+            StartExtras();
             _isInitialized = true;
             SettingsService.SetAutoStart(_settings.AutoStartWithWindows); // keeps the path right if the exe moved
 
@@ -248,6 +246,12 @@ namespace DynamicIsland
             }
             double width = _media?.HasMedia == true ? 290 : 236;
             if (CompactRec.Visibility == Visibility.Visible) width += 50;
+            if (CompactTimer.Visibility == Visibility.Visible) width += _countdown.Remaining(DateTime.Now).TotalHours >= 1 ? 72 : 60;
+            if (CompactAlert.Visibility == Visibility.Visible)
+            {
+                CompactAlertText.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
+                width = Math.Clamp(CompactAlertText.DesiredSize.Width + 54, 130, 320);
+            }
             AnimateTo(width, CompactHeight);
         }
 
@@ -267,6 +271,10 @@ namespace DynamicIsland
             if (_isExpanded == expand) return;
             _isExpanded = expand;
             HideVolumeToast();
+            if (expand && _alertSticky) BtnTabTimer.IsChecked = true; // opened because the timer rang
+            HideAlert();
+            if (expand) _alarm.Stop();
+            UpdateFullScreen();
 
             CompactView.Visibility = expand ? Visibility.Collapsed : Visibility.Visible;
             ExpandedView.Visibility = expand ? Visibility.Visible : Visibility.Collapsed;
@@ -284,11 +292,12 @@ namespace DynamicIsland
 
         private void Tab_Checked(object sender, RoutedEventArgs e)
         {
-            if (PageTools == null) return; // still loading the XAML
+            if (PageTimer == null) return; // still loading the XAML
             var pages = new (System.Windows.Controls.RadioButton Tab, FrameworkElement Page)[]
             {
                 (BtnTabMedia, PageMedia), (BtnTabAi, PageAi), (BtnTabSearch, PageSearch), (BtnTabApps, PageApps),
-                (BtnTabTranslate, PageTranslate), (BtnTabConvert, PageConvert), (BtnTabTools, PageTools)
+                (BtnTabFiles, PageFiles), (BtnTabClip, PageClip), (BtnTabTranslate, PageTranslate),
+                (BtnTabTools, PageTools), (BtnTabTimer, PageTimer)
             };
             foreach (var (tab, page) in pages) page.Visibility = tab == sender ? Visibility.Visible : Visibility.Collapsed;
             FadeIn(pages.First(p => p.Tab == sender).Page);
@@ -300,7 +309,7 @@ namespace DynamicIsland
         private void FocusInput()
         {
             if (!_isExpanded) return;
-            var input = PageAi.IsVisible ? AiQuestionInput : PageSearch.IsVisible ? GlobalSearchInput : null;
+            var input = PageTimer.IsVisible && !_countdown.IsActive ? TimerInput : PageAi.IsVisible ? AiQuestionInput : PageSearch.IsVisible ? GlobalSearchInput : null;
             if (input != null) Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => input.Focus()));
         }
         #endregion
@@ -332,6 +341,7 @@ namespace DynamicIsland
                     FocusInput();
                 }
             }
+            else if (msg == Win32Api.WM_CLIPBOARDUPDATE && _settings.KeepClipboard) _ = _clipboard.ReadClipboardAsync();
             return IntPtr.Zero;
         }
 
@@ -392,7 +402,8 @@ namespace DynamicIsland
         private void UpdateClock()
         {
             var now = DateTime.Now;
-            CompactClockText.Text = ExpandedClockText.Text = now.ToString("HH:mm");
+            CompactClockText.Text = now.ToString("HH:mm");
+            BtnTabTimer.Content = CompactClockText.Text;
             if (_media?.HasMedia != true) MarqueeText.Text = now.ToString("ddd, d 'de' MMM").Replace(".", "");
             if (_recorder.IsRecording)
             {
@@ -616,8 +627,8 @@ namespace DynamicIsland
 
         private void ShowVolumeToast()
         {
-            CompactMain.Visibility = Visibility.Hidden;
             CompactVolume.Visibility = Visibility.Visible;
+            UpdateCompactLayers();
             _volumeToastTimer.Stop();
             _volumeToastTimer.Start();
         }
@@ -625,8 +636,8 @@ namespace DynamicIsland
         private void HideVolumeToast()
         {
             _volumeToastTimer.Stop();
-            CompactMain.Visibility = Visibility.Visible;
             CompactVolume.Visibility = Visibility.Collapsed;
+            UpdateCompactLayers();
         }
         #endregion
 
@@ -888,74 +899,11 @@ namespace DynamicIsland
         }
         #endregion
 
-        #region Converter
-        private string _convertFile = string.Empty;
-
-        private void BtnPickFileToConvert_Click(object sender, RoutedEventArgs e)
-        {
-            var dialog = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = "Escolha o arquivo para converter",
-                Filter = "Arquivos suportados|*.docx;*.pdf;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.txt;*.csv;*.md;*.log;*.json;*.xml|Todos os arquivos|*.*"
-            };
-            if (dialog.ShowDialog(this) == true) SelectConvertFile(dialog.FileName);
-        }
-
-        private void SelectConvertFile(string path)
-        {
-            var targets = FileConverterService.GetTargets(path);
-            _convertFile = targets.Length > 0 ? path : string.Empty;
-            ConvertSelectedFileText.Text = Path.GetFileName(path);
-            ConvertFileHint.Text = Path.GetDirectoryName(path);
-            ConvertTargetFormatCombo.ItemsSource = targets; // only what this file can become
-            ConvertTargetFormatCombo.SelectedIndex = 0;
-            ConvertActions.Visibility = targets.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            ShowConvertStatus(targets.Length > 0 ? null : "Este tipo de arquivo não é suportado.", "RedBrush");
-        }
-
-        private void ShowConvertStatus(string? text, string brush)
-        {
-            ConvertStatusMessage.Text = text ?? "";
-            ConvertStatusMessage.Foreground = (Brush)FindResource(brush);
-            ConvertStatusMessage.Visibility = text == null ? Visibility.Collapsed : Visibility.Visible;
-        }
-
-        private async void BtnExecuteConvert_Click(object sender, RoutedEventArgs e)
-        {
-            if (_convertFile.Length == 0) return;
-            BtnConvert.IsEnabled = false;
-            ShowConvertStatus("Convertendo...", "TextSecondaryBrush");
-            var result = await FileConverterService.ConvertAsync(_convertFile, (string)ConvertTargetFormatCombo.SelectedItem);
-            BtnConvert.IsEnabled = true;
-            ShowConvertStatus(result.Success ? $"Pronto: {Path.GetFileName(result.OutputPath)}" : result.Message, result.Success ? "GreenBrush" : "RedBrush");
-            if (result.Success) ShowInFolder(result.OutputPath);
-        }
-
-        // Drop a file on the island (even closed) to convert it
-        private void Window_DragEnter(object sender, DragEventArgs e)
-        {
-            Window_DragOver(sender, e);
-            if (e.Effects == DragDropEffects.None) return;
-            SetExpandedState(true);
-            BtnTabConvert.IsChecked = true;
-        }
-
-        private void Window_DragOver(object sender, DragEventArgs e)
-        {
-            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-            e.Handled = true;
-        }
-
-        private void Window_Drop(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files && File.Exists(files[0])) SelectConvertFile(files[0]);
-        }
-        #endregion
-
         #region System tab
         private void ShowTelemetry(SystemTelemetryData data)
         {
             if (_isClosing) return;
+            CheckBattery(data);
             CpuText.Text = $"{data.CpuUsagePercent}%";
             CpuProgress.Value = data.CpuUsagePercent;
             MemText.Text = $"{data.MemoryUsagePercent}%";
@@ -1108,6 +1056,7 @@ namespace DynamicIsland
             _volumeTimer.Stop();
             _volumeToastTimer.Stop();
             _spring?.Stop();
+            StopExtras();
             if (_hotkeyRegistered) Win32Api.UnregisterHotKey(new WindowInteropHelper(this).Handle, HotkeyId);
             _hwndSource?.RemoveHook(WndProc);
             _telemetry.Stop();

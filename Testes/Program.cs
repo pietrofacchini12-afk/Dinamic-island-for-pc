@@ -8,8 +8,8 @@ using DynamicIsland.Native;
 using DynamicIsland.Services;
 
 // Testes dos serviços no Windows real:  dotnet run --project Testes [grupo...]
-// Grupos: contas, conversor, busca, audio, ocr, gravacao, online
-static class Program
+// Grupos: contas, conversor, busca, audio, ocr, gravacao, online, timer, isolado
+static partial class Program
 {
     static int _failed;
     static void Check(string name, bool ok, string detail = "")
@@ -21,7 +21,9 @@ static class Program
     static async Task<int> Main(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
-        var groups = args.Length > 0 ? args : new[] { "contas", "conversor", "busca", "audio", "ocr", "gravacao", "online" };
+        if (args.Length == 2 && args[0] == "isolado-dentro") { IsoladoDentro(args[1]); return _failed; }
+        if (args.Length == 2 && args[0] == "isolado-janela") { IsoladoJanela(args[1]); return 0; }
+        var groups = args.Length > 0 ? args : new[] { "contas", "conversor", "busca", "audio", "ocr", "gravacao", "online", "timer", "isolado" };
         string dir = Path.Combine(Path.GetTempPath(), "DynamicIslandTestes_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
@@ -39,6 +41,8 @@ static class Program
                         case "ocr": await Ocr(); break;
                         case "gravacao": await Gravacao(dir); break;
                         case "online": await Online(); break;
+                        case "timer": Timer(); Avisos(); break;
+                        case "isolado": Isolado(dir); break;
                         case "midia": await Midia(dir); break;
                     }
                 }

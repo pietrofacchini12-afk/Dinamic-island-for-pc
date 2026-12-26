@@ -177,6 +177,28 @@
         </Setter>
     </Style>
 
+    <!-- Clock that is also the timer tab -->
+    <Style x:Key="ClockTab" TargetType="RadioButton" BasedOn="{StaticResource IslandTab}">
+        <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+        <Setter Property="ToolTip" Value="Timer"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="16" Padding="8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Icon}" Text="{TemplateBinding Tag}" FontSize="14" Foreground="{TemplateBinding Foreground}"/>
+                            <TextBlock Style="{StaticResource Body}" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}" FontWeight="SemiBold" Margin="6,0,0,0"/>
+                        </StackPanel>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceBrush}"/></Trigger>
+                        <Trigger Property="IsChecked" Value="True"><Setter TargetName="Bd" Property="Background" Value="{StaticResource SurfaceHoverBrush}"/></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- ===== Text field: Tag = placeholder ===== -->
     <Style x:Key="Field" TargetType="TextBox">
         <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>

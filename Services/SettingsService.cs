@@ -32,6 +32,11 @@ namespace DynamicIsland.Services
         public string CustomCity { get; set; } = string.Empty;
         public double CustomLatitude { get; set; } = 0;
         public double CustomLongitude { get; set; } = 0;
+        public bool HideInFullScreen { get; set; } = true;
+        public bool ShowAlerts { get; set; } = true;
+        public bool KeepClipboard { get; set; } = true;
+        /// <summary>Paths in the file tray.</summary>
+        public List<string> Shelf { get; set; } = new();
         public List<QuickAppItem> QuickApps { get; set; } = new()
         {
             new QuickAppItem { Name = "Spotify", ExecutablePath = "spotify.exe", IconEmoji = "🎧" },
@@ -67,6 +72,7 @@ namespace DynamicIsland.Services
                     if (settings != null)
                     {
                         settings.CustomCity ??= string.Empty;
+                        settings.Shelf ??= new();
                         if (settings.QuickApps == null || settings.QuickApps.Count == 0)
                         {
                             settings.QuickApps = new UserSettings().QuickApps;

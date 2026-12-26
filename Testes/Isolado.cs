@@ -1,0 +1,301 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using DynamicIsland;
+using DynamicIsland.Native;
+using DynamicIsland.Services;
+using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
+using DataFormats = System.Windows.DataFormats;
+using DataObject = System.Windows.DataObject;
+
+static partial class Program
+{
+    static void Timer()
+    {
+        var now = new DateTime(2026, 1, 1, 12, 0, 0);
+        var t = new CountdownTimer();
+        t.Start(TimeSpan.FromMinutes(25), now);
+        Check("timer conta", t.Remaining(now.AddMinutes(10)) == TimeSpan.FromMinutes(15));
+        t.TogglePause(now.AddMinutes(10));
+        Check("pausado não anda", t.Remaining(now.AddHours(3)) == TimeSpan.FromMinutes(15) && !t.CheckFinished(now.AddHours(3)));
+        t.TogglePause(now.AddHours(3));
+        t.Add(TimeSpan.FromMinutes(5));
+        Check("continua com +5", t.Remaining(now.AddHours(3)) == TimeSpan.FromMinutes(20));
+        Check("termina uma vez só", !t.CheckFinished(now.AddHours(3).AddMinutes(19)) && t.CheckFinished(now.AddHours(3).AddMinutes(20)) && !t.CheckFinished(now.AddHours(4)));
+        foreach (var (text, minutes) in new (string, double)[] { ("20", 20), ("1h30", 90), ("2h", 120), ("1:30", 1.5), (" 15 min ", 15) })
+            Check($"tempo '{text}'", CountdownTimer.Parse(text)?.TotalMinutes == minutes, CountdownTimer.Parse(text)?.ToString() ?? "null");
+        foreach (var text in new[] { "", "abc", "0", "9999", "-5" }) Check($"tempo inválido '{text}'", CountdownTimer.Parse(text) == null);
+    }
+
+    static void Avisos()
+    {
+        SystemTelemetryData D(int p, bool c) => new() { HasBattery = true, BatteryPercent = p, IsCharging = c };
+        Check("aviso ao ligar na tomada", MainWindow.BatteryAlert(D(50, false), D(50, true)) == "Na tomada, 50%");
+        Check("aviso ao tirar da tomada", MainWindow.BatteryAlert(D(50, true), D(50, false)) == "Na bateria, 50%");
+        Check("aviso em 20%", MainWindow.BatteryAlert(D(21, false), D(20, false)) == "Bateria fraca, 20%");
+        Check("sem aviso repetido", MainWindow.BatteryAlert(D(20, false), D(19, false)) == null && MainWindow.BatteryAlert(D(20, true), D(21, true)) == null);
+        Check("a área de trabalho não é tela cheia", !Win32Api.IsFullScreen(GetShellWindow()));
+        var bt = new BluetoothWatcher();
+        bt.Start();
+        for (int i = 0; i < 100 && !bt.IsReady; i++) Thread.Sleep(100);
+        Check("Bluetooth lista os conectados", bt.IsReady, bt.ConnectedCount + " conectado(s)");
+        bt.Stop();
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateWindowStation(string? name, int flags, int access, ref SECURITY_ATTRIBUTES security);
+    [DllImport("user32.dll", SetLastError = true)] static extern bool SetProcessWindowStation(IntPtr station);
+    [DllImport("user32.dll")] static extern IntPtr GetProcessWindowStation();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, int access, ref SECURITY_ATTRIBUTES security);
+
+    /// <summary>
+    /// Abre a ilha numa "estação de janelas" separada: nada aparece na tela, e a área de
+    /// transferência não abre lá dentro, então o que a pessoa copiou não é lido nem alterado. Com ILHA_FOTOS=pasta, salva imagens de cada aba.
+    /// </summary>
+    static void Isolado(string dir)
+    {
+        string profile = Path.Combine(dir, "perfil");
+        Environment.SetEnvironmentVariable("DYNAMICISLAND_DATA", profile);
+        var original = GetProcessWindowStation();
+        // Só o usuário atual entra
+        string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+        if (!ConvertStringSecurityDescriptorToSecurityDescriptor($"D:(A;;0xF037F;;;{sid})", 1, out var stationRights, out _) ||
+            !ConvertStringSecurityDescriptorToSecurityDescriptor($"D:(A;;0xF01FF;;;{sid})", 1, out var desktopRights, out _)) throw new System.ComponentModel.Win32Exception();
+        var stationSecurity = new SECURITY_ATTRIBUTES { nLength = Marshal.SizeOf<SECURITY_ATTRIBUTES>(), lpSecurityDescriptor = stationRights };
+        var desktopSecurity = new SECURITY_ATTRIBUTES { nLength = Marshal.SizeOf<SECURITY_ATTRIBUTES>(), lpSecurityDescriptor = desktopRights };
+        var station = CreateWindowStation(null, 0, 0x37F, ref stationSecurity);
+        if (station == IntPtr.Zero || !SetProcessWindowStation(station)) throw new System.ComponentModel.Win32Exception();
+        var desktop = CreateDesktop("ilha", IntPtr.Zero, IntPtr.Zero, 0, 0x1FF, ref desktopSecurity);
+        SetProcessWindowStation(original);
+        if (desktop == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+        var name = new System.Text.StringBuilder(256);
+        GetUserObjectInformation(station, 2, name, name.Capacity * 2, out _);
+
+        // O programa já nasce lá dentro: depois de criar qualquer janela não dá mais para mudar
+        var startup = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = name + "\\ilha", dwFlags = 0x100, hStdInput = GetStdHandle(-10), hStdOutput = GetStdHandle(-11), hStdError = GetStdHandle(-12) };
+        if (!CreateProcess(null, new System.Text.StringBuilder($"\"{Environment.ProcessPath}\" isolado-dentro \"{dir}\""), IntPtr.Zero, IntPtr.Zero, true, 0, IntPtr.Zero, null, ref startup, out var info))
+            throw new System.ComponentModel.Win32Exception();
+        if (WaitForSingleObject(info.hProcess, 90000) != 0) TerminateProcess(info.hProcess, 99);
+        GetExitCodeProcess(info.hProcess, out int failed);
+        Check("ilha na área isolada", failed == 0, failed + " falha(s)");
+        string log = Path.Combine(profile, "error.log");
+        Check("nenhum erro registrado", !File.Exists(log), File.Exists(log) ? File.ReadAllText(log) : "");
+    }
+
+    /// <summary>Faz o papel de outro programa.</summary>
+    static void IsoladoJanela(string kind)
+    {
+        var thread = new Thread(() =>
+        {
+            var screen = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+            using var form = new System.Windows.Forms.Form { StartPosition = System.Windows.Forms.FormStartPosition.Manual };
+            if (kind != "maximizada") form.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
+            if (kind == "quase") screen.Height -= 40; // deixa a barra de tarefas aparecendo
+            form.Shown += (s, e) =>
+            {
+                form.Bounds = kind == "maximizada" ? System.Drawing.Rectangle.Inflate(screen, 8, 8) : screen;
+                Console.WriteLine(form.Handle.ToInt64());
+            };
+            System.Windows.Forms.Application.Run(form);
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+    }
+
+    static void IsoladoDentro(string dir)
+    {
+        var thread = new Thread(() => { try { IsoladoCorpo(dir); } catch (Exception ex) { Check("isolado", false, ex.ToString()); } });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct STARTUPINFO
+    {
+        public int cb; public string? lpReserved, lpDesktop, lpTitle;
+        public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags; public short wShowWindow, cbReserved2;
+        public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+    }
+    [StructLayout(LayoutKind.Sequential)] struct SECURITY_ATTRIBUTES { public int nLength; public IntPtr lpSecurityDescriptor; public int bInheritHandle; }
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool ConvertStringSecurityDescriptorToSecurityDescriptor(string sddl, int revision, out IntPtr descriptor, out int size);
+    [StructLayout(LayoutKind.Sequential)] struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int pid, tid; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool CreateProcess(string? app, System.Text.StringBuilder command, IntPtr pa, IntPtr ta, bool inherit, int flags, IntPtr env, string? folder, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+    [DllImport("kernel32.dll")] static extern IntPtr GetStdHandle(int which);
+    [DllImport("kernel32.dll")] static extern int WaitForSingleObject(IntPtr handle, int ms);
+    [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr handle, int code);
+    [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr handle, out int code);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool GetUserObjectInformation(IntPtr obj, int index, System.Text.StringBuilder info, int length, out int needed);
+
+    static void Wait(double seconds)
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
+        timer.Tick += (s, e) => { timer.Stop(); frame.Continue = false; };
+        timer.Start();
+        Dispatcher.PushFrame(frame);
+    }
+
+    static void IsoladoCorpo(string dir)
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext()); // o app de verdade já roda com isto
+        var app = new App();
+        app.InitializeComponent();
+        app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        var w = new MainWindow();
+        w.Show();
+        Wait(2.5);
+
+        T Get<T>(string name) where T : class => (T)w.FindName(name);
+        void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        bool Open() => Get<UIElement>("ExpandedView").Visibility == Visibility.Visible;
+        void Expand() { if (!Open()) w.Dispatcher.Invoke(() => typeof(MainWindow).GetMethod("SetExpandedState", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, new object[] { true })); Wait(1); }
+        void Tab(string name) { Get<System.Windows.Controls.RadioButton>(name).IsChecked = true; Wait(0.8); }
+        IEnumerable<TChild> All<TChild>(DependencyObject root) where TChild : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var c = VisualTreeHelper.GetChild(root, i);
+                if (c is TChild t) yield return t;
+                foreach (var d in All<TChild>(c)) yield return d;
+            }
+        }
+        string? photos = Environment.GetEnvironmentVariable("ILHA_FOTOS");
+        void Photo(string name)
+        {
+            if (photos == null) return;
+            var b = Get<Border>("IslandBorder");
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(120, 140, 170)), null, new Rect(0, 0, b.ActualWidth + 20, b.ActualHeight + 20));
+                dc.DrawRectangle(new VisualBrush(b), null, new Rect(10, 10, b.ActualWidth, b.ActualHeight));
+            }
+            var r = new RenderTargetBitmap((int)((b.ActualWidth + 20) * 2), (int)((b.ActualHeight + 20) * 2), 192, 192, PixelFormats.Pbgra32);
+            r.Render(visual);
+            var png = new PngBitmapEncoder();
+            png.Frames.Add(BitmapFrame.Create(r));
+            using var f = File.Create(Path.Combine(photos, name + ".png"));
+            png.Save(f);
+        }
+
+        // ---- Copiados
+        var history = (ClipboardHistory)typeof(MainWindow).GetField("_clipboard", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
+        var list = Get<ItemsControl>("ClipItems");
+        List<ClipItem> Clips() => list.Items.Cast<ClipItem>().ToList();
+        void Copied(string format, object value, string? mark = null)
+        {
+            var d = new DataObject(format, value);
+            if (mark != null) d.SetData(mark, new MemoryStream(new byte[4]));
+            _ = history.AddAsync(d);
+            Wait(format == DataFormats.Bitmap ? 1 : 0.02);
+        }
+        Copied(DataFormats.UnicodeText, "Olá, isto é um teste\r\nem duas linhas");
+        Copied(DataFormats.UnicodeText, "https://github.com/");
+        Check("texto e link entram", Clips().Count == 2 && Clips()[0].Detail == "Link" && Clips()[1].Title == "Olá, isto é um teste em duas linhas", string.Join(" | ", Clips().Select(c => c.Title)));
+        Copied(DataFormats.UnicodeText, "Olá, isto é um teste\r\nem duas linhas");
+        Check("repetido sobe, não duplica", Clips().Count == 2 && Clips()[0].Text!.StartsWith("Olá"));
+        Copied(DataFormats.UnicodeText, "senha123", "ExcludeClipboardContentFromMonitorProcessing");
+        Copied(DataFormats.UnicodeText, "senha456", "CanIncludeInClipboardHistory");
+        Check("senha marcada como privada fica fora", Clips().Count == 2);
+        var pixels = new byte[1600 * 900 * 4];
+        for (int i = 0; i < pixels.Length; i += 4) { pixels[i] = (byte)(i / 23000); pixels[i + 1] = 90; pixels[i + 2] = 230; pixels[i + 3] = 0; }
+        Copied(DataFormats.Bitmap, BitmapSource.Create(1600, 900, 96, 96, PixelFormats.Bgra32, null, pixels, 1600 * 4));
+        Check("imagem entra", Clips()[0].Png?.Length > 0 && Clips()[0].Detail == "1600 x 900", Clips()[0].Detail);
+        var again = (BitmapSource)ClipboardHistory.ToDataObject(Clips()[0]).GetData(DataFormats.Bitmap);
+        var pixel = new byte[4]; new FormatConvertedBitmap(again, PixelFormats.Bgra32, null, 0).CopyPixels(new Int32Rect(0, 0, 1, 1), pixel, 4, 0);
+        Check("imagem volta inteira e visível", again.PixelWidth == 1600 && pixel[2] == 230 && pixel[3] == 255);
+        string file = Path.Combine(dir, "relatório final.txt"); File.WriteAllText(file, "conteúdo");
+        const string copiedFile = @"C:\Projetos\relatório final.txt";
+        Copied(DataFormats.FileDrop, new[] { copiedFile });
+        Check("arquivo entra", Clips()[0].Files?[0] == copiedFile && Clips().Count == 4);
+
+        Expand(); Tab("BtnTabClip"); Photo("copiados");
+        Click(All<Button>(list).First(b => (b.DataContext as ClipItem)?.Png != null)); Wait(1.5);
+        Check("área de transferência ocupada: a ilha continua aberta", Open());
+        for (int i = 0; i < 35; i++) Copied(DataFormats.UnicodeText, "item " + i);
+        Check("no máximo 30", Clips().Count == 30 && Clips()[0].Text == "item 34", Clips().Count + "");
+        Get<CheckBox>("ChkKeepClipboard").IsChecked = false; Wait(0.3);
+        Check("desligar apaga o histórico", Clips().Count == 0 && !SettingsService.LoadSettings().KeepClipboard);
+        Get<CheckBox>("ChkKeepClipboard").IsChecked = true;
+
+        // ---- Arquivos
+        var pic = Path.Combine(dir, "foto da praia.png");
+        using (var b = new System.Drawing.Bitmap(60, 40)) b.Save(pic);
+        var dropArgs = typeof(System.Windows.DragEventArgs).GetConstructors(System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)[0];
+        System.Windows.DragEventArgs Args(RoutedEvent ev) { var a = (System.Windows.DragEventArgs)dropArgs.Invoke(new object[] { new DataObject(DataFormats.FileDrop, new[] { file, pic, dir }), System.Windows.DragDropKeyStates.LeftMouseButton, System.Windows.DragDropEffects.Copy, w, new System.Windows.Point(5, 5) }); a.RoutedEvent = ev; return a; }
+        Expand(); Tab("BtnTabFiles"); Photo("arquivos_vazio");
+        w.RaiseEvent(Args(UIElement.DragEnterEvent)); Wait(0.5);
+        Check("arrastar por cima abre a bandeja", Open() && Get<UIElement>("PageFiles").Visibility == Visibility.Visible);
+        w.RaiseEvent(Args(UIElement.DropEvent)); w.RaiseEvent(Args(UIElement.DropEvent)); Wait(1.2);
+        var shelf = Get<ItemsControl>("ShelfItems");
+        Check("soltar guarda sem repetir", shelf.Items.Count == 3);
+        Check("pasta não oferece conversão", Get<UIElement>("ConvertActions").Visibility != Visibility.Visible);
+        Click(All<Button>(shelf).First(b => (b.DataContext as ShelfItem)?.Path == pic)); Wait(0.4);
+        Photo("arquivos");
+        Get<System.Windows.Controls.ComboBox>("ConvertTargetFormatCombo").SelectedItem = ".pdf";
+        Click(Get<Button>("BtnConvert")); Wait(2);
+        string pdf = Path.Combine(dir, "foto da praia_convertido.pdf");
+        Check("converter coloca o resultado na bandeja", File.Exists(pdf) && shelf.Items.Count == 4, Get<TextBlock>("ConvertStatusMessage").Text);
+        Photo("arquivos_convertido");
+        Check("bandeja fica salva", SettingsService.LoadSettings().Shelf.Count == 4);
+        Click(Get<Button>("BtnShelfRemove")); Wait(0.2);
+        Check("tirar da bandeja não apaga o arquivo", shelf.Items.Count == 3 && File.Exists(pdf));
+        Click(Get<Button>("BtnShelfClear")); Wait(0.3);
+        Check("esvaziar não apaga os arquivos", shelf.Items.Count == 0 && File.Exists(pic) && File.Exists(file));
+
+        // ---- Timer
+        Tab("BtnTabTimer"); Photo("timer_parado");
+        Click(All<Button>(Get<UIElement>("TimerIdle")).First(b => (string?)b.Tag == "25")); Wait(1.2);
+        Check("timer de 25 min", Get<TextBlock>("TimerText").Text.StartsWith("24:5") || Get<TextBlock>("TimerText").Text == "25:00", Get<TextBlock>("TimerText").Text);
+        Photo("timer");
+        Click(Get<Button>("BtnCollapse")); Wait(1.2);
+        Check("contagem na ilha fechada", Get<UIElement>("CompactTimer").Visibility == Visibility.Visible);
+        Photo("fechada_timer");
+        Expand(); Click(Get<Button>("BtnTimerCancel")); Wait(0.2);
+        Tab("BtnTabMedia");
+        typeof(MainWindow).GetMethod("StartCountdown", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, new object[] { TimeSpan.FromSeconds(2) });
+        Click(Get<Button>("BtnCollapse")); Wait(3.2);
+        Check("avisa quando o tempo acaba", Get<TextBlock>("CompactAlertText").Text == "O tempo acabou" && Get<UIElement>("CompactAlert").Visibility == Visibility.Visible);
+        Photo("aviso_timer");
+        Expand();
+        Check("abrir pelo aviso mostra o timer", Get<UIElement>("PageTimer").Visibility == Visibility.Visible && Get<TextBlock>("TimerCaption").Text.StartsWith("Acabou às"), Get<TextBlock>("TimerCaption").Text);
+
+        // ---- Sistema e demais abas
+        Tab("BtnTabTools"); Photo("sistema");
+        foreach (var t in new[] { "BtnTabMedia", "BtnTabAi", "BtnTabSearch", "BtnTabApps", "BtnTabTranslate" }) { Tab(t); Photo(t); }
+
+        // ---- Tela cheia
+        Click(Get<Button>("BtnCollapse")); Wait(0.8);
+        var screen = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
+        Window Cover(WindowStyle style) { var c = new Window { WindowStyle = style, ResizeMode = style == WindowStyle.None ? ResizeMode.NoResize : ResizeMode.CanResize, ShowInTaskbar = false }; c.Show(); Win32Api.SetBounds(c, screen.Left, screen.Top, screen.Width, screen.Height); return c; }
+        uint own = (uint)Environment.ProcessId;
+        var full = Cover(WindowStyle.None); Wait(0.3);
+        Check("janelas do próprio app não contam como tela cheia", !Win32Api.IsFullScreen(new System.Windows.Interop.WindowInteropHelper(full).Handle));
+        full.Close();
+        foreach (var (kind, expected) in new[] { ("jogo", true), ("maximizada", false), ("quase", false) })
+        {
+            using var other = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "isolado-janela " + kind) { RedirectStandardOutput = true, UseShellExecute = false })!;
+            var handle = new IntPtr(long.Parse(other.StandardOutput.ReadLine()!));
+            Check($"tela cheia, janela de outro programa ({kind})", Win32Api.IsFullScreen(handle) == expected);
+            other.Kill();
+        }
+
+        w.Close(); Wait(1);
+        Check("fecha", !w.IsVisible);
+        app.Shutdown();
+    }
+}

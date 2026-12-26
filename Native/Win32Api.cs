@@ -65,6 +65,60 @@ namespace DynamicIsland.Native
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
+        public const int WM_CLIPBOARDUPDATE = 0x031D;
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool AddClipboardFormatListener(IntPtr hWnd);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool RemoveClipboardFormatListener(IntPtr hWnd);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT { public int Left, Top, Right, Bottom; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct MONITORINFO { public int Size; public RECT Monitor, Work; public uint Flags; }
+
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+        [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO info);
+        [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int max);
+
+        public static IntPtr MonitorAt(int x, int y) => MonitorFromPoint(new System.Drawing.Point(x, y), 2);
+
+        /// <summary>True when the window in use covers that whole monitor (game, video, presentation).</summary>
+        public static bool IsFullScreenAppOn(IntPtr monitor)
+        {
+            var hwnd = GetForegroundWindow();
+            return hwnd != IntPtr.Zero && MonitorFromWindow(hwnd, 2) == monitor && IsFullScreen(hwnd);
+        }
+
+        public static bool IsFullScreen(IntPtr hwnd)
+        {
+            var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+            if (!GetWindowRect(hwnd, out var r) || !GetMonitorInfo(MonitorFromWindow(hwnd, 2), ref info)) return false;
+            var m = info.Monitor;
+            if (r.Left > m.Left || r.Top > m.Top || r.Right < m.Right || r.Bottom < m.Bottom) return false;
+
+            // A maximized window with the taskbar set to hide also covers everything, but it still has a title bar
+            const int style = -16, caption = 0x00C00000;
+            if ((GetWindowLong(hwnd, style) & caption) == caption) return false;
+
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pid == Environment.ProcessId) return false;
+            // The desktop, Start, Task View and the snipping tool cover the monitor too
+            var name = new System.Text.StringBuilder(128);
+            GetClassName(hwnd, name, name.Capacity);
+            if (name.ToString() is "Progman" or "WorkerW" or "Shell_TrayWnd" or "XamlExplorerHostIslandWindow" or "Windows.UI.Core.CoreWindow" or "ForegroundStaging" or "MultitaskingViewFrame") return false;
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById((int)pid);
+                return process.ProcessName is not ("SnippingTool" or "ScreenClippingHost" or "explorer");
+            }
+            catch (ArgumentException) { return false; }
+        }
+
         [DllImport("user32.dll")]
         public static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
 

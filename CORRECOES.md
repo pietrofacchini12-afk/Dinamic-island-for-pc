@@ -1,3 +1,17 @@
+# Funções novas (26/12/2026, segunda versão do dia)
+
+- **Bandeja de arquivos** (aba Arquivos): solte arquivos ou pastas na ilha, mesmo fechada, e arraste depois para outro app
+  ou pasta, um por vez ou todos juntos. A bandeja guarda só o caminho: os arquivos não saem do lugar. O conversor agora
+  fica aqui, e o arquivo convertido já entra na bandeja.
+- **Copiados**: os últimos 30 textos, links, imagens e arquivos copiados. Um clique copia de novo. Fica só na memória,
+  ignora cópias que gerenciadores de senha marcam como privadas e dá para desligar.
+- **Timer**: clique no relógio. Foco de 25 min, pausa de 5 min ou o tempo que quiser. A contagem aparece na ilha fechada.
+- **Avisos** na ilha fechada: tomada, bateria fraca (20, 10 e 5%) e Bluetooth conectado ou desconectado.
+- **Some em tela cheia**: sai da frente de jogos e vídeos no mesmo monitor. Ctrl+Alt+Espaço ainda abre a ilha.
+- Avisos e tela cheia têm chave na aba Sistema.
+
+---
+
 # Versão nova (26/12/2026)
 
 ## Design
