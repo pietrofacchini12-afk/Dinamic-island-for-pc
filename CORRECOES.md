@@ -10,6 +10,10 @@
 - **Letra da música** sincronizada, desligada de fábrica. Ligada, envia o nome da música e do artista ao site lrclib.net.
 - **Tocar música com um clique**: com Spotify Premium conectado em Ajustes, clicar numa música da busca (ou Enter) já a
   toca, sem o Spotify vir para a frente. Sem Premium ou sem conectar, a busca abre o Spotify como antes.
+- **Notificações refeitas**: cartão com ícone, título e até três linhas da mensagem. Quando chegam várias, formam fila sem repetir. Com
+  o mouse em cima, o cartão espera. O X dispensa. As do celular só aparecem se você ligar em Ajustes.
+- **Sem barulho**: timer e lembretes avisam só na tela. O som é opcional, em Ajustes.
+- **Seguir o mouse**: troca de monitor mais rápido, sem piscar no tamanho errado e sempre por cima das outras janelas.
 - **Corrigido**: a ilha ficava atrás de uma janela que também estivesse marcada como "sempre no topo". Agora volta sozinha.
 - Timer e lembretes agora avisam também com a ilha aberta.
 - **Consumo menor**: sem música, cerca de 2% de um núcleo do processador. Com música, a animação gasta bem menos que antes.

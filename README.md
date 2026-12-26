@@ -39,7 +39,8 @@ Requires Windows 10 (2004 or later) or 11, 64-bit, and the [.NET 6 Desktop Runti
 
 Open **Sistema > Ajustes** to turn each feature and tab on or off. Whatever is off takes no space.
 
-- Windows notifications on the island. Click one to open its app.
+- Windows notifications on the island, with a queue. Click one to open its app. Phone Link notifications are off by default.
+- Sound for the timer and reminders, off by default.
 - Orange and green dots while an app uses the microphone or the camera.
 - Next appointment, one hour before it starts.
 - Follow the mouse between monitors.

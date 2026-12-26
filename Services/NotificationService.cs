@@ -9,7 +9,12 @@ using Windows.UI.Notifications.Management;
 
 namespace DynamicIsland.Services
 {
-    public record IslandNotification(string App, string AppId, string Title, string Body);
+    public record IslandNotification(string App, string AppId, string Title, string Body)
+    {
+        /// <summary>Came from the phone, through Phone Link (package names of its old and new versions).</summary>
+        public bool IsFromPhone => AppId.StartsWith("Microsoft.YourPhone_", StringComparison.OrdinalIgnoreCase)
+            || AppId.StartsWith("MicrosoftWindows.CrossDevice_", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// Reads new Windows notifications. Windows only raises the "changed" event for Store apps, so this checks every
@@ -103,7 +108,7 @@ namespace DynamicIsland.Services
             try { app = n.AppInfo.DisplayInfo.DisplayName; id = n.AppInfo.AppUserModelId; } catch (Exception) { } // some desktop programs have none
             var texts = n.Notification.Visual?.GetBinding(KnownNotificationBindings.ToastGeneric)?.GetTextElements().Select(t => t.Text.Trim()).Where(t => t.Length > 0).ToList();
             if (texts == null || texts.Count == 0) return null;
-            return new IslandNotification(app, id, texts[0], texts.Count > 1 ? texts[1] : "");
+            return new IslandNotification(app, id, texts[0], string.Join("\n", texts.Skip(1)));
         }
     }
 }

@@ -88,7 +88,7 @@ static partial class Program
         var startup = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = name + "\\ilha", dwFlags = 0x100, hStdInput = GetStdHandle(-10), hStdOutput = GetStdHandle(-11), hStdError = GetStdHandle(-12) };
         if (!CreateProcess(null, new System.Text.StringBuilder($"\"{Environment.ProcessPath}\" isolado-dentro \"{dir}\""), IntPtr.Zero, IntPtr.Zero, true, 0, IntPtr.Zero, null, ref startup, out var info))
             throw new System.ComponentModel.Win32Exception();
-        if (WaitForSingleObject(info.hProcess, 150000) != 0) TerminateProcess(info.hProcess, 99);
+        if (WaitForSingleObject(info.hProcess, 200000) != 0) TerminateProcess(info.hProcess, 99);
         GetExitCodeProcess(info.hProcess, out int failed);
         Check("ilha na área isolada", failed == 0, failed + " falha(s)");
         string log = Path.Combine(profile, "error.log");
@@ -334,9 +334,25 @@ static partial class Program
         // ---- Notificação, microfone e câmera, letra
         Click(Get<Button>("BtnCollapse")); Wait(1);
         ((UserSettings)typeof(MainWindow).GetField("_settings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).Notifications = true;
-        Call("ShowNotification", new IslandNotification("Calculadora", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Maria", "Chegou bem? Me avisa quando puder conversar")); Wait(2);
-        Check("notificação aparece com o ícone do app", Get<TextBlock>("CompactAlertText").Text.StartsWith("Maria: Chegou") && Get<UIElement>("CompactAlertImage").IsVisible);
-        Photo("aviso_notificacao"); Call("HideAlert");
+        const string calculator = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
+        var pillBox = Get<Border>("IslandBorder");
+        Call("ShowNotification", new IslandNotification("Calculadora", calculator, "Maria", "Chegou bem? Me avisa quando puder conversar, preciso te contar como foi a viagem e combinar o almoço de domingo com todo mundo")); Wait(1.5);
+        Check("notificação vira cartão com ícone, título e mensagem", Get<UIElement>("NotifyCard").IsVisible && Get<TextBlock>("NotifyTitle").Text == "Maria" && Get<System.Windows.Controls.Image>("NotifyImage").Source != null && pillBox.ActualHeight > 70, $"{pillBox.ActualWidth:0}x{pillBox.ActualHeight:0}");
+        Photo("aviso_notificacao");
+        Call("ShowNotification", new IslandNotification("Discord", "", "Novo na sala", "")); Call("ShowNotification", new IslandNotification("Discord", "", "Novo na sala", "")); Call("ShowNotification", new IslandNotification("", "", "Download pronto", "relatorio.pdf")); Wait(0.3);
+        Check("outras esperam na fila, sem repetir", Get<TextBlock>("NotifyTitle").Text == "Maria" && Get<TextBlock>("NotifyMore").Text == "+2", Get<TextBlock>("NotifyMore").Text);
+        Click(Get<Button>("BtnNotifyClose")); Wait(1);
+        Check("dispensar mostra a próxima", Get<TextBlock>("NotifyTitle").Text == "Novo na sala"); Photo("aviso_notificacao_curta");
+        Call("ShowAlert", "\uE83F", "Bateria fraca, 20%", "OrangeBrush", 3.0, false, null, null); Check("aviso de bateria não atropela a mensagem", Get<UIElement>("NotifyCard").IsVisible);
+        Wait(5); Check("passa sozinha para a próxima", Get<TextBlock>("NotifyTitle").Text == "Download pronto" && Get<UIElement>("NotifyCard").IsVisible);
+        Wait(6); Check("depois da última a ilha volta ao normal", !Get<UIElement>("NotifyCard").IsVisible && Get<UIElement>("CompactView").IsVisible && Math.Abs(pillBox.ActualHeight - 34) < 1, $"{pillBox.ActualHeight:0}");
+        Call("ShowNotification", new IslandNotification("Vincular ao Celular", "Microsoft.YourPhone_8wekyb3d8bbwe!App", "Chamada perdida", "")); Wait(0.5);
+        Check("notificação do celular não aparece", !Get<UIElement>("NotifyCard").IsVisible);
+        Call("ShowNotification", new IslandNotification("Discord", "", "Com a ilha aberta", "espera")); Wait(0.5); Expand();
+        Call("ShowNotification", new IslandNotification("Discord", "", "Chegou com a ilha aberta", "espera")); Wait(0.5);
+        Check("ilha aberta não é interrompida", Get<UIElement>("ExpandedView").IsVisible && !Get<UIElement>("NotifyCard").IsVisible);
+        Click(Get<Button>("BtnCollapse")); Wait(1); Check("ao fechar, mostra a que chegou", Get<UIElement>("NotifyCard").IsVisible && Get<TextBlock>("NotifyTitle").Text == "Chegou com a ilha aberta");
+        Call("HideNotification"); Wait(0.5);
         ((UserSettings)typeof(MainWindow).GetField("_settings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).Notifications = false;
         ((DispatcherTimer)typeof(MainWindow).GetField("_slowTimer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).Stop();
         Call("ShowPrivacy", new List<string> { "Discord" }, new List<string> { "Teams" });
@@ -351,7 +367,7 @@ static partial class Program
         Tab("BtnTabTools"); Photo("sistema");
         Click(Get<Button>("BtnSettings")); Wait(0.6); Photo("ajustes");
         OptionItem Option(string list, string title) => Get<ItemsControl>(list).Items.Cast<OptionItem>().First(o => o.Title == title);
-        Check("letra vem desligada", !Option("IslandOptions", "Letra da música").IsOn);
+        Check("letra vem desligada", !Option("IslandOptions", "Letra da música").IsOn && !Option("BehaviorOptions", "Som nos avisos").IsOn);
         Option("TabOptions", "Aura").IsOn = false; Option("TabOptions", "Traduzir").IsOn = false; Option("IslandOptions", "Ações rápidas").IsOn = false; Wait(0.3);
         Check("abas desligadas somem", !Get<UIElement>("BtnTabAi").IsVisible && !Get<UIElement>("BtnTabTranslate").IsVisible && Get<UIElement>("BtnTabFiles").IsVisible);
         var stored = SettingsService.LoadSettings();

@@ -114,7 +114,7 @@ namespace DynamicIsland.Native
             try
             {
                 using var process = System.Diagnostics.Process.GetProcessById((int)pid);
-                return process.ProcessName is not ("SnippingTool" or "ScreenClippingHost" or "explorer");
+                return process.ProcessName is not ("SnippingTool" or "ScreenClippingHost" or "ClickToDo" or "explorer");
             }
             catch (ArgumentException) { return false; }
         }

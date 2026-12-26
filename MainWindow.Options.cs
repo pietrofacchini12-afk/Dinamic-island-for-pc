@@ -56,6 +56,7 @@ namespace DynamicIsland
             _notifications.Arrived += n => Dispatcher.BeginInvoke(() => ShowNotification(n));
             _slowTimer.Tick += (s, e) => { UpdatePrivacy(); UpdateAgenda(); };
             _slowTimer.Start();
+            _notifyTimer.Tick += NotifyTimer_Tick;
             _calendarTimer.Tick += (s, e) => _ = LoadCalendarAsync();
             _calendarTimer.Start();
             _ = LoadCalendarAsync();
@@ -65,6 +66,7 @@ namespace DynamicIsland
         {
             _notifications.Stop();
             _slowTimer.Stop();
+            _notifyTimer.Stop();
             _calendarTimer.Stop();
             if (_notesTimer.IsEnabled) SaveNotes();
         }
@@ -93,6 +95,7 @@ namespace DynamicIsland
             IslandOptions.ItemsSource = new[]
             {
                 notifications,
+                Option("Notificações do celular", "As que chegam pelo app Vincular ao Celular", () => _settings.PhoneNotifications, v => _settings.PhoneNotifications = v),
                 Option("Microfone e câmera em uso", "Bolinha laranja para o microfone e verde para a câmera", () => _settings.PrivacyDots, v => _settings.PrivacyDots = v),
                 Option("Bateria e Bluetooth", "Avisa sobre tomada, bateria fraca e aparelhos conectados", () => _settings.ShowAlerts, v => _settings.ShowAlerts = v),
                 Option("Próximo compromisso", "Mostra e avisa os compromissos do calendário", () => _settings.NextEvent, v => _settings.NextEvent = v),
@@ -103,6 +106,7 @@ namespace DynamicIsland
             {
                 Option("Iniciar com o Windows", "", () => _settings.AutoStartWithWindows, v => _settings.AutoStartWithWindows = v),
                 Option("Seguir o mouse", "Com mais de um monitor, a ilha vai para onde o mouse está", () => _settings.FollowMouse, v => _settings.FollowMouse = v),
+                Option("Som nos avisos", "Toca um som no fim do timer e nos lembretes", () => _settings.Sounds, v => _settings.Sounds = v),
                 Option("Sumir em tela cheia", "Esconde a ilha em jogos e vídeos em tela cheia no mesmo monitor", () => _settings.HideInFullScreen, v => _settings.HideInFullScreen = v),
             };
             TabOptions.ItemsSource = OptionalTabs.Select(tab => Option((string)tab.Content, "", () => TabOn(tab), v =>
@@ -118,7 +122,13 @@ namespace DynamicIsland
             if (!TabOn(BtnTabClip)) _clipboard.Items.Clear();
             QuickActionsPanel.Visibility = _settings.QuickActions ? Visibility.Visible : Visibility.Collapsed;
             CalendarPanel.Visibility = _settings.NextEvent || TabOn(BtnTabAgenda) ? Visibility.Visible : Visibility.Collapsed;
-            if (_settings.Notifications) _notifications.Start(); else _notifications.Stop();
+            if (_settings.Notifications) _notifications.Start();
+            else
+            {
+                _notifications.Stop();
+                _waiting.Clear();
+                HideNotification();
+            }
             if (_settings.Lyrics) _ = LoadLyricsAsync(); else { _lyrics = new(); _lyricsKey = ""; }
             UpdatePrivacy();
             UpdateMarquee();
@@ -286,13 +296,94 @@ namespace DynamicIsland
         #endregion
 
         #region Notifications, microphone and camera
-        private async void ShowNotification(IslandNotification n)
+        private readonly List<(IslandNotification Item, DateTime At)> _waiting = new();
+        private readonly Dictionary<IslandNotification, DateTime> _recent = new();
+        private readonly DispatcherTimer _notifyTimer = new();
+        private IslandNotification? _shown;
+        private int _notifyVersion;
+
+        /// <summary>Queues a notification. The same one arriving again within two minutes (an app updating it) is ignored.</summary>
+        private void ShowNotification(IslandNotification n)
         {
-            if (_isClosing || !_settings.Notifications) return;
-            var icon = n.AppId.Length > 0 ? await ShellApps.RunSta(() => ShellApps.GetIcon(ShellApps.Prefix + n.AppId, 48)) : null;
-            string text = n.Body.Length > 0 ? $"{n.Title}: {n.Body}" : n.App.Length > 0 && n.App != n.Title ? $"{n.App}: {n.Title}" : n.Title;
-            text = string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            ShowAlert("\uEA8F", text, "TextBrush", 5, false, n.AppId.Length > 0 ? () => Open(ShellApps.Prefix + n.AppId) : null, icon);
+            if (_isClosing || !_settings.Notifications || (!_settings.PhoneNotifications && n.IsFromPhone)) return;
+            var now = DateTime.Now;
+            foreach (var old in _recent.Where(r => now - r.Value > TimeSpan.FromMinutes(2)).Select(r => r.Key).ToList()) _recent.Remove(old);
+            if (!_recent.TryAdd(n, now)) return;
+            _waiting.Add((n, now));
+            if (_shown == null) ShowNextNotification();
+            else ShowNotificationCount();
+        }
+
+        private void ShowNotificationCount() => NotifyMore.Text = _waiting.Count > 0 ? $"+{_waiting.Count}" : "";
+
+        private async void ShowNextNotification()
+        {
+            _waiting.RemoveAll(w => DateTime.Now - w.At > TimeSpan.FromMinutes(1)); // old news
+            if (_isClosing || _isExpanded || _shown != null || _waiting.Count == 0 || CompactAlert.Visibility == Visibility.Visible) return;
+            var n = _shown = _waiting[0].Item;
+            _waiting.RemoveAt(0);
+            int version = ++_notifyVersion;
+            var icon = n.AppId.Length > 0 ? await ShellApps.RunSta(() => ShellApps.GetIcon(ShellApps.Prefix + n.AppId, 72)) : null;
+            if (version != _notifyVersion || _isClosing || _isExpanded) return; // dismissed while the icon loaded
+
+            static string Clean(string text) => string.Join(" ", text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            NotifyImage.Source = icon;
+            NotifyGlyph.Visibility = icon == null ? Visibility.Visible : Visibility.Collapsed;
+            NotifyApp.Text = n.App.Length > 0 ? n.App : "Notificação";
+            NotifyTitle.Text = Clean(n.Title);
+            NotifyBody.Text = Clean(n.Body);
+            NotifyBody.Visibility = NotifyBody.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowNotificationCount();
+            NotifyCard.Visibility = Visibility.Visible;
+            CompactView.Visibility = Visibility.Collapsed;
+            UpdateFullScreen();
+            FitPill();
+            FadeIn(NotifyCard, 60);
+            // Longer texts stay longer
+            _notifyTimer.Interval = TimeSpan.FromSeconds(Math.Clamp(4 + (NotifyTitle.Text.Length + NotifyBody.Text.Length) / 25.0, 5, 10));
+            _notifyTimer.Stop();
+            _notifyTimer.Start();
+        }
+
+        private void NotifyTimer_Tick(object? sender, EventArgs e)
+        {
+            if (IslandBorder.IsMouseOver) { _notifyTimer.Interval = TimeSpan.FromSeconds(1.5); return; } // being read
+            NextOrClose();
+        }
+
+        private void NextOrClose()
+        {
+            HideNotification();
+            ShowNextNotification();
+        }
+
+        /// <summary>Goes back to the closed island.</summary>
+        private void HideNotification()
+        {
+            _notifyTimer.Stop();
+            _notifyVersion++;
+            _shown = null;
+            if (NotifyCard.Visibility != Visibility.Visible) return;
+            NotifyCard.Visibility = Visibility.Collapsed;
+            if (_isExpanded) return;
+            CompactView.Visibility = Visibility.Visible;
+            FadeIn(CompactView, 60);
+            FitPill();
+        }
+
+        private void BtnNotifyClose_Click(object sender, RoutedEventArgs e)
+        {
+            _alertClickedAt = DateTime.Now;
+            NextOrClose();
+        }
+
+        private void NotificationClicked()
+        {
+            string app = _shown?.AppId ?? "";
+            _alertClickedAt = DateTime.Now;
+            _waiting.RemoveAll(w => w.Item.AppId == app); // they are all in the app that opens
+            if (app.Length > 0) Open(ShellApps.Prefix + app);
+            NextOrClose();
         }
 
         private bool _privacyBusy;
@@ -412,12 +503,12 @@ namespace DynamicIsland
         #region Follow the mouse
         private int _otherMonitorTicks;
 
-        /// <summary>Runs on every clock tick. After about a second on another monitor, goes to the same place there.</summary>
-        private void FollowMouse()
+        /// <summary>Runs four times a second. Shortly after the mouse settles on another monitor, goes to the same place there.</summary>
+        private void FollowMouse(System.Drawing.Point cursor)
         {
-            var cursor = System.Windows.Forms.Cursor.Position;
             var target = System.Windows.Forms.Screen.FromPoint(cursor).WorkingArea;
             if (!_settings.FollowMouse || _isExpanded || _isDragging || _work.Width == 0 || target == _work ||
+                System.Windows.Forms.Control.MouseButtons != System.Windows.Forms.MouseButtons.None || // dragging something across
                 Win32Api.IsFullScreenAppOn(Win32Api.MonitorAt(cursor.X, cursor.Y)))
             {
                 _otherMonitorTicks = 0;
@@ -427,6 +518,8 @@ namespace DynamicIsland
             _otherMonitorTicks = 0;
             var place = Helpers.Placement.SameSpot(_anchorX, _anchorTop, _scale, _work, target, Win32Api.ScaleAt(cursor));
             MoveAnchor(place.X, place.Y); // not saved: the chosen place is still where the person dropped it
+            Win32Api.KeepAbove(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+            FadeIn(IslandBorder);
         }
         #endregion
     }

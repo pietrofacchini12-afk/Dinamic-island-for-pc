@@ -89,10 +89,10 @@ namespace DynamicIsland
             UpdateClock();
             ShowMedia(new MediaInfo());
 
-            _clockTimer.Tick += (s, a) => { UpdateClock(); UpdateSongProgress(); UpdateTimer(); FollowMouse(); UpdateFullScreen(); };
+            _clockTimer.Tick += (s, a) => { UpdateClock(); UpdateSongProgress(); UpdateTimer(); UpdateFullScreen(); };
             _weatherTimer.Tick += async (s, a) => await UpdateWeatherAsync();
             _musicSearchTimer.Tick += async (s, a) => { _musicSearchTimer.Stop(); await SearchMusicAsync(); };
-            _volumeTimer.Tick += (s, a) => SyncVolume();
+            _volumeTimer.Tick += (s, a) => { SyncVolume(); FollowMouse(System.Windows.Forms.Cursor.Position); };
             _volumeToastTimer.Tick += (s, a) => HideVolumeToast();
             _previewPlayer.MediaEnded += (s, a) => StopPreview();
             _clockTimer.Start();
@@ -141,7 +141,9 @@ namespace DynamicIsland
             _windowOffset = new System.Windows.Point(
                 Math.Max(0, Math.Min(x, _work.Width / _scale - WindowWidth)),
                 Math.Max(0, Math.Min(y, _work.Height / _scale - WindowHeight)));
-            Win32Api.SetBounds(this, _work.Left + _windowOffset.X * _scale, _work.Top + _windowOffset.Y * _scale, WindowWidth * _scale, WindowHeight * _scale);
+            // Entering a monitor with another scale, Windows and WPF resize the window on their own during the first call
+            for (int i = 0; i < 2; i++)
+                Win32Api.SetBounds(this, _work.Left + _windowOffset.X * _scale, _work.Top + _windowOffset.Y * _scale, WindowWidth * _scale, WindowHeight * _scale);
             UpdatePill(IslandBorder.Width, IslandBorder.Height);
         }
 
@@ -199,7 +201,9 @@ namespace DynamicIsland
             if (!_isDragging || e.ChangedButton != MouseButton.Left) return;
             bool click = !_dragMoved;
             ReleaseMouseCapture();
-            if (click && !_isExpanded) AlertClicked();
+            if (!click || _isExpanded) return;
+            if (NotifyCard.Visibility == Visibility.Visible) NotificationClicked();
+            else AlertClicked();
         }
 
         private void Window_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
@@ -251,6 +255,12 @@ namespace DynamicIsland
                 AnimateTo(ExpandedWidth, ExpandedView.ActualHeight + 2);
                 return;
             }
+            if (NotifyCard.Visibility == Visibility.Visible)
+            {
+                NotifyCard.Measure(new System.Windows.Size(NotifyCard.Width, double.PositiveInfinity));
+                AnimateTo(NotifyCard.Width + 2, NotifyCard.DesiredSize.Height + 2);
+                return;
+            }
             double width = LyricsText.Visibility == Visibility.Visible ? 350 : _media?.HasMedia == true || NextEventText() != null ? 290 : 236;
             if (CompactRec.Visibility == Visibility.Visible) width += 50;
             if (CompactTimer.Visibility == Visibility.Visible) width += _countdown.Remaining(DateTime.Now).TotalHours >= 1 ? 72 : 60;
@@ -281,6 +291,7 @@ namespace DynamicIsland
             HideVolumeToast();
             StickyBar.Visibility = Visibility.Collapsed;
             HideAlert();
+            if (expand) HideNotification();
             if (expand) _alarm.Stop();
             UpdateFullScreen();
 
@@ -296,6 +307,7 @@ namespace DynamicIsland
             FitPill();
             UpdateWaveform();
             FadeIn(expand ? ExpandedView : CompactView, 40);
+            if (!expand) ShowNextNotification();
         }
 
         private void Tab_Checked(object sender, RoutedEventArgs e)

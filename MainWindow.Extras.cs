@@ -336,8 +336,10 @@ namespace DynamicIsland
             ShowAlert("\uE916", "O tempo acabou", "OrangeBrush", 30, true, () => OpenTab(BtnTabTimer));
         }
 
+        /// <summary>The island is silent unless the person asks for sound. Tests never play anything.</summary>
         private void PlaySound(string file)
         {
+            if (!_settings.Sounds || SettingsService.IsTest) return;
             _alarm.Open(new Uri(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", file)));
             _alarm.Play();
         }
@@ -387,6 +389,11 @@ namespace DynamicIsland
                 StickyBar.Visibility = Visibility.Visible;
                 return;
             }
+            if (NotifyCard.Visibility == Visibility.Visible)
+            {
+                if (!sticky) return;
+                HideNotification();
+            }
             _alertSticky = sticky;
             _alertClick = click;
             CompactAlertImage.Source = icon;
@@ -414,6 +421,7 @@ namespace DynamicIsland
             CompactAlert.Visibility = Visibility.Collapsed;
             UpdateCompactLayers();
             FitPill();
+            ShowNextNotification();
         }
 
         /// <summary>A click (not a drag) on the message.</summary>

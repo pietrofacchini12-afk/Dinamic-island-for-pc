@@ -36,6 +36,9 @@ namespace DynamicIsland.Services
         public bool ShowAlerts { get; set; } = true;
         public bool KeepClipboard { get; set; } = true;
         public bool Notifications { get; set; } = true;
+        /// <summary>Notifications of the phone, which arrive through Phone Link.</summary>
+        public bool PhoneNotifications { get; set; } = false;
+        public bool Sounds { get; set; } = false;
         public bool PrivacyDots { get; set; } = true;
         public bool NextEvent { get; set; } = true;
         public bool QuickActions { get; set; } = true;

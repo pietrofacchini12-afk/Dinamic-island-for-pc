@@ -37,6 +37,26 @@
             <!-- Clipped to the rounded shape in code: ClipToBounds only clips to a rectangle, which let square corners leak out -->
             <Grid x:Name="IslandContent">
 
+                <!-- ================= NOTIFICATION ================= -->
+                <DockPanel x:Name="NotifyCard" Width="358" HorizontalAlignment="Center" VerticalAlignment="Top" Background="Transparent" Cursor="Hand" Visibility="Collapsed">
+                    <Grid DockPanel.Dock="Left" Width="36" Height="36" Margin="14,13,12,13" VerticalAlignment="Top">
+                        <Border x:Name="NotifyGlyph" CornerRadius="10" Background="{StaticResource SurfaceBrush}">
+                            <TextBlock Style="{StaticResource Icon}" FontSize="17" Text="&#xEA8F;" Foreground="{StaticResource TextBrush}" HorizontalAlignment="Center"/>
+                        </Border>
+                        <Image x:Name="NotifyImage" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Grid>
+                    <Button x:Name="BtnNotifyClose" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Width="26" Height="26" FontSize="10" Margin="4,8,10,0" VerticalAlignment="Top"
+                            Click="BtnNotifyClose_Click" Content="&#xE711;" ToolTip="Dispensar" AutomationProperties.Name="Dispensar notificação"/>
+                    <StackPanel Margin="0,11,0,13">
+                        <DockPanel>
+                            <TextBlock x:Name="NotifyMore" DockPanel.Dock="Right" Style="{StaticResource Caption}" Margin="8,0,0,0"/>
+                            <TextBlock x:Name="NotifyApp" Style="{StaticResource Caption}"/>
+                        </DockPanel>
+                        <TextBlock x:Name="NotifyTitle" Style="{StaticResource Body}" FontSize="13.5" FontWeight="SemiBold" Margin="0,1,0,0"/>
+                        <TextBlock x:Name="NotifyBody" Style="{StaticResource Body}" FontSize="12.5" TextWrapping="Wrap" MaxHeight="52" LineHeight="17" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0" Opacity="0.85"/>
+                    </StackPanel>
+                </DockPanel>
+
                 <!-- ================= COMPACT ================= -->
                 <Grid x:Name="CompactView" Height="32" VerticalAlignment="Top" ToolTip="Clique duplo para abrir  •  Ctrl+Alt+Espaço" ToolTipService.InitialShowDelay="900">
                     <Grid x:Name="CompactMain" Margin="7,0,13,0">
