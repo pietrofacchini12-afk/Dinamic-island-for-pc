@@ -5,6 +5,7 @@
 - O X e o botão de recolher têm espaço próprio e não ficam mais em cima das abas.
 - Sumiu o "quadrado invisível" atrás da ilha. Cliques em volta dela passam para o que está atrás.
 - A cor de destaque acompanha a capa do álbum.
+- Ícone próprio para o app.
 
 ## Corrigido
 - **Volume**: ainda não funcionava na versão de 18/12, apesar do que está escrito abaixo. Um identificador do
