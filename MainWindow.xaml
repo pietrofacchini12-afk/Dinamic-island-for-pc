@@ -53,7 +53,7 @@
                             <TextBlock x:Name="NotifyApp" Style="{StaticResource Caption}"/>
                         </DockPanel>
                         <TextBlock x:Name="NotifyTitle" Style="{StaticResource Body}" FontSize="13.5" FontWeight="SemiBold" Margin="0,1,0,0"/>
-                        <TextBlock x:Name="NotifyBody" Style="{StaticResource Body}" FontSize="12.5" TextWrapping="Wrap" MaxHeight="52" LineHeight="17" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0" Opacity="0.85"/>
+                        <TextBlock x:Name="NotifyBody" Style="{StaticResource Body}" FontSize="12.5" TextWrapping="Wrap" TextTrimming="None" MaxHeight="55" Padding="0,0,0,3" LineHeight="17" LineStackingStrategy="BlockLineHeight" Margin="0,1,0,0" Opacity="0.85"/>
                     </StackPanel>
                 </DockPanel>
 

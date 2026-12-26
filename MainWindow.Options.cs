@@ -331,7 +331,10 @@ namespace DynamicIsland
             NotifyGlyph.Visibility = icon == null ? Visibility.Visible : Visibility.Collapsed;
             NotifyApp.Text = n.App.Length > 0 ? n.App : "Notificação";
             NotifyTitle.Text = Clean(n.Title);
-            NotifyBody.Text = Clean(n.Body);
+            string body = Clean(n.Body);
+            const int threeLines = 98; // WPF only trims whole lines away, so long texts are cut here
+            if (body.Length > threeLines) body = body[..Math.Max(body.LastIndexOf(' ', threeLines), threeLines - 20)].TrimEnd(' ', ',', '.') + "…";
+            NotifyBody.Text = body;
             NotifyBody.Visibility = NotifyBody.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             ShowNotificationCount();
             NotifyCard.Visibility = Visibility.Visible;
