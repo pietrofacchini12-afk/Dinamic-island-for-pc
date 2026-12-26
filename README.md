@@ -1,83 +1,46 @@
-
 # Dynamic Island PC
 
-A modern Windows application that brings the interactive **Dynamic Island** experience directly to your desktop. It acts as a sleek, floating island that can be positioned anywhere on your screen, packing useful widgets, tools, and shortcuts into a compact interface.
+A Dynamic Island for Windows: a small floating pill that shows what is playing, the time, the weather and the battery, and opens into a panel with everyday tools. The interface is in Brazilian Portuguese.
 
----
+![Dynamic Island](docs/screenshot.png)
 
-## You NEED the .NET in your Pc so the code can run
-## Path for finding the Program: FloatingIsland-files.zip\bin\Debug\net6.0-windows10.0.19041.0
-   The program is the DinamicIsland.exe
+## Download
 
-## 💡 What It Does & How It Works
+1. Download [`DynamicIsland.zip`](DynamicIsland.zip) and extract it.
+2. Run `DynamicIsland.exe`.
 
-By default, the floating island discreetly shows core status elements:
+Requires Windows 10 (2004 or later) or 11, 64-bit, and the [.NET 6 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/6.0).
 
-* **Core Status:** Displays the current time and battery percentage.
-* **Media Tracking:** Automatically detects if media is playing and shows what is currently active.
-* **Free Positioning:** You can drag and place the island anywhere on your screen.
-* **Expanded View (Double-Click):** Double-clicking the island expands it into a full panel. Inside, you can use the **X** button in the top-right corner to close the app, or click the minimize button (alternatively, double-clicking the island again minimizes it back).
+## How to use
 
----
+- **Double-click** the island, or press **Ctrl+Alt+Space**, to open and close it. **Esc** also closes it.
+- **Drag** it anywhere. Near an edge it opens towards the free side and stays inside the monitor.
+- **Mouse wheel** over the island changes the volume.
+- With the island open: **Ctrl+Left / Ctrl+Right** for previous/next track, **Ctrl+P** to play or pause.
 
-## 🗂️ Expanded Panel & Tabs Breakdown
+## Tabs
 
-When you double-click the island to open the main panel, you will find the following tabs:
+| Tab | What it does |
+| --- | --- |
+| Mídia | Controls the current player, seek, volume and mute, music search with previews |
+| Aura | AI chat, plus instant offline math |
+| Buscar | Finds files and apps, including Microsoft Store apps |
+| Atalhos | App shortcuts. Right-click or Delete removes one |
+| Traduzir | Select text on the screen to read and translate it |
+| Converter | Converts documents and images. Drag a file onto the island |
+| Sistema | Weather, CPU, memory, battery, screen recording to MP4, start with Windows |
 
-1. **Media Tab:**
-* Shows playback progress, along with play, pause, and skip controls.
-* *Status:* Features a volume bar, though it is still under development and not functional yet.
+## Good to know
 
+- The AI uses a free service that allows about one answer every 45 seconds. The app waits and retries by itself.
+- Screen recordings have no sound. They are saved in `Videos\Dynamic Island`.
+- AI questions, text to translate, music searches and the weather city are sent to online services. A simple click in the translator, without selecting an area, translates the whole screen.
 
-2. **Daily AI Chat Tab:**
-* A simple yet functional AI chat to answer quick questions throughout your day.
-* *Requirement:* Requires an active internet connection.
+## Build
 
+```
+dotnet build DynamicIslandPC.csproj -c Release
+dotnet run --project Testes/Testes.csproj
+```
 
-3. **Screen Translation Overlay Tab:**
-* Designed to translate the current page or screen content.
-
-
-
-4. **File Search Tab:**
-* Allows you to search for any file on your PC directly from the interface.
-
-
-5. **Basic File Converter Tab:**
-* A handy tool for converting files between formats.
-* *Supported Formats:* `.docx`, `.jpg`, `.png`, `.pdf`, `.txt`, `.html`, `.csv`, and `.bmp`.
-* *Note:* May run into issues depending on complex files, but works well for simple conversions.
-
-
-6. **Shortcuts Page:**
-* Displays pre-programmed shortcuts and lets you add your own.
-* *Known Limitation:* Currently, added shortcuts reset every time you close the app (plans to add a removal feature and permanent saving are underway).
-
-
-7. **Tools & Weather Tab:**
-* Quick shortcut to open the system snipping/capture tool.
-* Shows local temperature (if incorrect, you can manually type your city name).
-* Displays battery level and real-time CPU usage.
-* Toggles whether the app should launch automatically with Windows.
-
-
-
----
-
-## 🚀 How to Use
-
-1. Go to the **Releases** section of this repository.
-
-
-2. Download the `.zip` file.
-3. Extract the contents of the `.zip` file to a folder of your choice.
-4. Open the extracted folder and run `DynamicIslandPC.exe` to start the application.
-
-## 🛠️ Requirements
-
-* **Operating System:** Windows 10 or 11.
-
-
-* **.NET Runtime:** You must have **.NET** installed on your machine for the application to execute properly.
-
-## No license involved
+Changes are listed in [CORRECOES.md](CORRECOES.md) (Portuguese).
