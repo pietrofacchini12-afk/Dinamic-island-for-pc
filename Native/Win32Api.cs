@@ -119,6 +119,30 @@ namespace DynamicIsland.Native
             catch (ArgumentException) { return false; }
         }
 
+        [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr hWnd, uint command);
+
+        /// <summary>
+        /// Another program's window can also be "always on top", and then the last one used covers the island. Brings the
+        /// island back above it. Menus and tooltips have no title bar and stay in front. True when it had to act.
+        /// </summary>
+        public static bool KeepAbove(IntPtr island)
+        {
+            if (!GetWindowRect(island, out var mine)) return false;
+            const uint previous = 3;
+            var hwnd = GetWindow(island, previous);
+            for (int i = 0; hwnd != IntPtr.Zero && i < 500; i++, hwnd = GetWindow(hwnd, previous))
+            {
+                const int style = -16, visibleWithCaption = 0x10C00000;
+                if ((GetWindowLong(hwnd, style) & visibleWithCaption) != visibleWithCaption) continue;
+                if (!GetWindowRect(hwnd, out var r) || r.Left >= mine.Right || r.Right <= mine.Left || r.Top >= mine.Bottom || r.Bottom <= mine.Top) continue;
+                GetWindowThreadProcessId(hwnd, out uint pid);
+                if (pid == Environment.ProcessId) continue; // the island's own dialogs
+                const uint noSizeMoveActivate = 0x0001 | 0x0002 | 0x0010;
+                return SetWindowPos(island, new IntPtr(-1), 0, 0, 0, 0, noSizeMoveActivate);
+            }
+            return false;
+        }
+
         [DllImport("user32.dll")]
         public static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
 

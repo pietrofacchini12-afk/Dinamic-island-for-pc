@@ -469,6 +469,7 @@ namespace DynamicIsland
                         && Win32Api.IsFullScreenAppOn(Win32Api.MonitorAt((int)PillPosition().X, (int)PillPosition().Y + 4));
             var visibility = hide ? Visibility.Hidden : Visibility.Visible;
             if (IslandBorder.Visibility != visibility) IslandBorder.Visibility = visibility;
+            if (!hide) Win32Api.KeepAbove(new System.Windows.Interop.WindowInteropHelper(this).Handle);
         }
         #endregion
     }

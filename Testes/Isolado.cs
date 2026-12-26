@@ -96,17 +96,21 @@ static partial class Program
     }
 
     /// <summary>Faz o papel de outro programa.</summary>
+    [DllImport("user32.dll", EntryPoint = "GetWindow")] static extern IntPtr NextWindow(IntPtr window, uint command);
+    [DllImport("user32.dll", EntryPoint = "SetWindowPos")] static extern bool PlaceWindow(IntPtr window, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
     static void IsoladoJanela(string kind)
     {
         var thread = new Thread(() =>
         {
             var screen = System.Windows.Forms.Screen.PrimaryScreen!.Bounds;
             using var form = new System.Windows.Forms.Form { StartPosition = System.Windows.Forms.FormStartPosition.Manual };
-            if (kind != "maximizada") form.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
+            form.TopMost = kind == "topo";
+            if (kind is not ("maximizada" or "topo")) form.FormBorderStyle = System.Windows.Forms.FormBorderStyle.None;
             if (kind == "quase") screen.Height -= 40; // deixa a barra de tarefas aparecendo
             form.Shown += (s, e) =>
             {
-                form.Bounds = kind == "maximizada" ? System.Drawing.Rectangle.Inflate(screen, 8, 8) : screen;
+                form.Bounds = kind is "maximizada" or "topo" ? System.Drawing.Rectangle.Inflate(screen, 8, 8) : screen;
                 Console.WriteLine(form.Handle.ToInt64());
             };
             System.Windows.Forms.Application.Run(form);
@@ -377,6 +381,21 @@ static partial class Program
             using var other = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "isolado-janela " + kind) { RedirectStandardOutput = true, UseShellExecute = false })!;
             var handle = new IntPtr(long.Parse(other.StandardOutput.ReadLine()!));
             Check($"tela cheia, janela de outro programa ({kind})", Win32Api.IsFullScreen(handle) == expected);
+            other.Kill();
+        }
+
+        // ---- Outra janela também marcada como "sempre no topo", maximizada (como o Chrome do relato)
+        using (var other = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Environment.ProcessPath!, "isolado-janela topo") { RedirectStandardOutput = true, UseShellExecute = false })!)
+        {
+            var handle = new IntPtr(long.Parse(other.StandardOutput.ReadLine()!));
+            var island = new System.Windows.Interop.WindowInteropHelper(w).Handle;
+            bool Above() { for (var h = NextWindow(island, 2); h != IntPtr.Zero; h = NextWindow(h, 2)) if (h == handle) return true; return false; }
+            var clock = (DispatcherTimer)typeof(MainWindow).GetField("_clockTimer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
+            clock.Stop(); PlaceWindow(handle, new IntPtr(-1), 0, 0, 0, 0, 0x13); Wait(0.3);
+            Check("a outra janela cobre a ilha (situação do relato)", !Above());
+            clock.Start(); Wait(1.2);
+            Check("a ilha volta para cima sozinha", Above() && Get<UIElement>("IslandBorder").IsVisible, $"acima={Above()} visível={Get<UIElement>("IslandBorder").IsVisible} relógio={clock.IsEnabled} fechou={other.HasExited}");
+            Check("e não fica disputando sem precisar", !Win32Api.KeepAbove(island));
             other.Kill();
         }
 

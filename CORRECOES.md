@@ -10,6 +10,7 @@
 - **Letra da música** sincronizada, desligada de fábrica. Ligada, envia o nome da música e do artista ao site lrclib.net.
 - **Tocar música com um clique**: com Spotify Premium conectado em Ajustes, clicar numa música da busca (ou Enter) já a
   toca, sem o Spotify vir para a frente. Sem Premium ou sem conectar, a busca abre o Spotify como antes.
+- **Corrigido**: a ilha ficava atrás de uma janela que também estivesse marcada como "sempre no topo". Agora volta sozinha.
 - Timer e lembretes agora avisam também com a ilha aberta.
 - **Consumo menor**: sem música, cerca de 2% de um núcleo do processador. Com música, a animação gasta bem menos que antes.
 
