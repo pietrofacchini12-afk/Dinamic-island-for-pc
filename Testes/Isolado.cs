@@ -60,12 +60,15 @@ static partial class Program
 
     /// <summary>
     /// Abre a ilha numa "estação de janelas" separada: nada aparece na tela, e a área de
-    /// transferência não abre lá dentro, então o que a pessoa copiou não é lido nem alterado. Com ILHA_FOTOS=pasta, salva imagens de cada aba.
+    /// transferência é outra, então o que a pessoa copiou não é lido nem alterado. Com ILHA_FOTOS=pasta, salva imagens de cada aba.
     /// </summary>
     static void Isolado(string dir)
     {
         string profile = Path.Combine(dir, "perfil");
         Environment.SetEnvironmentVariable("DYNAMICISLAND_DATA", profile);
+        // Notificações desligadas: as de verdade são da pessoa, não do teste
+        Directory.CreateDirectory(profile);
+        File.WriteAllText(Path.Combine(profile, "settings.json"), "{\"Notifications\":false,\"PrivacyDots\":false,\"AutoStartWithWindows\":false}");
         var original = GetProcessWindowStation();
         // Só o usuário atual entra
         string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
@@ -85,7 +88,7 @@ static partial class Program
         var startup = new STARTUPINFO { cb = Marshal.SizeOf<STARTUPINFO>(), lpDesktop = name + "\\ilha", dwFlags = 0x100, hStdInput = GetStdHandle(-10), hStdOutput = GetStdHandle(-11), hStdError = GetStdHandle(-12) };
         if (!CreateProcess(null, new System.Text.StringBuilder($"\"{Environment.ProcessPath}\" isolado-dentro \"{dir}\""), IntPtr.Zero, IntPtr.Zero, true, 0, IntPtr.Zero, null, ref startup, out var info))
             throw new System.ComponentModel.Win32Exception();
-        if (WaitForSingleObject(info.hProcess, 90000) != 0) TerminateProcess(info.hProcess, 99);
+        if (WaitForSingleObject(info.hProcess, 150000) != 0) TerminateProcess(info.hProcess, 99);
         GetExitCodeProcess(info.hProcess, out int failed);
         Check("ilha na área isolada", failed == 0, failed + " falha(s)");
         string log = Path.Combine(profile, "error.log");
@@ -158,6 +161,8 @@ static partial class Program
         var w = new MainWindow();
         w.Show();
         Wait(2.5);
+        ((MediaService)typeof(MainWindow).GetField("_mediaService", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).Dispose(); // a música que a pessoa ouve não entra no teste
+        typeof(MainWindow).GetMethod("ShowMedia", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, new object[] { new MediaInfo() });
 
         T Get<T>(string name) where T : class => (T)w.FindName(name);
         void Click(ButtonBase b) => b.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -225,7 +230,22 @@ static partial class Program
 
         Expand(); Tab("BtnTabClip"); Photo("copiados");
         Click(All<Button>(list).First(b => (b.DataContext as ClipItem)?.Png != null)); Wait(1.5);
-        Check("área de transferência ocupada: a ilha continua aberta", Open());
+        bool clipboard = false;
+        try { System.Windows.Clipboard.SetText("sonda"); clipboard = true; } catch (ExternalException) { Console.WriteLine("(PC bloqueado: a área de transferência não abre)"); }
+        if (clipboard)
+        {
+            Wait(0.5);
+            Check("copiar de verdade entra no histórico", Clips()[0].Text == "sonda");
+            Expand();
+            Click(All<Button>(list).First(b => (b.DataContext as ClipItem)?.Png != null)); Wait(0.6);
+            Check("clicar devolve a imagem", System.Windows.Clipboard.ContainsImage() && System.Windows.Clipboard.GetImage()!.PixelWidth == 1600);
+            Check("clicar recolhe e avisa", !Open() && Get<TextBlock>("CompactAlertText").Text == "Copiado");
+            Check("a própria cópia não duplica", Clips().Count == 5 && Clips()[0].Png != null, Clips().Count + "");
+            var secret = new DataObject(); secret.SetText("senha123"); secret.SetData("ExcludeClipboardContentFromMonitorProcessing", new MemoryStream(new byte[4]));
+            System.Windows.Clipboard.SetDataObject(secret, true); Wait(0.5);
+            Check("senha copiada de verdade fica fora", Clips().All(c => c.Text != "senha123"));
+            Expand();
+        }
         for (int i = 0; i < 35; i++) Copied(DataFormats.UnicodeText, "item " + i);
         Check("no máximo 30", Clips().Count == 30 && Clips()[0].Text == "item 34", Clips().Count + "");
         Get<CheckBox>("ChkKeepClipboard").IsChecked = false; Wait(0.3);
@@ -271,11 +291,73 @@ static partial class Program
         Click(Get<Button>("BtnCollapse")); Wait(3.2);
         Check("avisa quando o tempo acaba", Get<TextBlock>("CompactAlertText").Text == "O tempo acabou" && Get<UIElement>("CompactAlert").Visibility == Visibility.Visible);
         Photo("aviso_timer");
-        Expand();
+        typeof(MainWindow).GetMethod("AlertClicked", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, null); Wait(1);
         Check("abrir pelo aviso mostra o timer", Get<UIElement>("PageTimer").Visibility == Visibility.Visible && Get<TextBlock>("TimerCaption").Text.StartsWith("Acabou às"), Get<TextBlock>("TimerCaption").Text);
 
-        // ---- Sistema e demais abas
+        // ---- Agenda, lembretes e notas
+        object? Call(string name, params object?[] args) => typeof(MainWindow).GetMethod(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(w, args);
+        void Set(string name, object value) => typeof(MainWindow).GetField(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.SetValue(w, value);
+        void Enter(string box, string text)
+        {
+            Get<System.Windows.Controls.TextBox>(box).Text = text;
+            var source = PresentationSource.FromVisual(w)!;
+            Get<System.Windows.Controls.TextBox>(box).RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, 0, System.Windows.Input.Key.Enter) { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent });
+            Wait(0.3);
+        }
+        Tab("BtnTabAgenda"); Photo("agenda_vazia");
+        Enter("AgendaInput", "comprar pão");
+        Check("lembrete sem hora explica como escrever", Get<TextBlock>("AgendaStatus").Text.StartsWith("Diga quando"));
+        Enter("AgendaInput", "amanhã 9h dentista"); Enter("AgendaInput", "em 3 h lavar roupa");
+        Set("_events", new List<AgendaItem> { new() { When = DateTime.Now.AddMinutes(45), Text = "Reunião do projeto" }, new() { When = DateTime.Today.AddDays(2), AllDay = true, Text = "Feriado" } });
+        Call("ShowAgenda"); Get<System.Windows.Controls.TextBox>("NotesInput").Text = "Senha do wifi da praia: perguntar\nLevar carregador"; Wait(1.5);
+        Check("agenda junta lembretes e calendário", Get<ItemsControl>("AgendaItems").Items.Count == 4 && Get<ItemsControl>("AgendaItems").Items.Cast<AgendaItem>().First().Text == "Reunião do projeto");
+        Check("notas e lembretes ficam salvos", AgendaService.Load() is { Reminders.Count: 2 } saved && saved.Notes.Contains("carregador"));
+        Photo("agenda");
+        Click(Get<Button>("BtnCollapse")); Wait(1);
+        Check("próximo compromisso na ilha fechada", Get<TextBlock>("MarqueeText").Text.EndsWith("Reunião do projeto"), Get<TextBlock>("MarqueeText").Text);
+        Photo("fechada_compromisso");
+        var data = (AgendaData)typeof(MainWindow).GetField("_agenda", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!;
+        data.Reminders.Add(new Reminder { When = DateTime.Now.AddSeconds(-1), Text = "Tirar o bolo do forno" }); Wait(3);
+        Check("lembrete avisa na hora", Get<TextBlock>("CompactAlertText").Text == "Tirar o bolo do forno" && Get<UIElement>("CompactAlert").IsVisible);
+        Photo("aviso_lembrete");
+        Call("AlertClicked"); Wait(1);
+        Check("clicar no aviso abre a agenda", Open() && Get<UIElement>("PageAgenda").IsVisible);
+        data.Reminders.Add(new Reminder { When = DateTime.Now.AddSeconds(-1), Text = "Ligar para a escola" }); Tab("BtnTabMedia"); Wait(3);
+        Check("com a ilha aberta aparece uma faixa", Get<UIElement>("StickyBar").IsVisible && Get<TextBlock>("StickyText").Text == "Ligar para a escola");
+        Photo("faixa_lembrete"); Click(Get<Button>("BtnStickyOk")); Wait(0.3);
+        Check("OK fecha a faixa", !Get<UIElement>("StickyBar").IsVisible);
+
+        // ---- Notificação, microfone e câmera, letra
+        Click(Get<Button>("BtnCollapse")); Wait(1);
+        ((UserSettings)typeof(MainWindow).GetField("_settings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).Notifications = true;
+        Call("ShowNotification", new IslandNotification("Calculadora", "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", "Maria", "Chegou bem? Me avisa quando puder conversar")); Wait(2);
+        Check("notificação aparece com o ícone do app", Get<TextBlock>("CompactAlertText").Text.StartsWith("Maria: Chegou") && Get<UIElement>("CompactAlertImage").IsVisible);
+        Photo("aviso_notificacao"); Call("HideAlert");
+        ((UserSettings)typeof(MainWindow).GetField("_settings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).Notifications = false;
+        ((DispatcherTimer)typeof(MainWindow).GetField("_slowTimer", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(w)!).Stop();
+        Call("ShowPrivacy", new List<string> { "Discord" }, new List<string> { "Teams" });
+        Check("bolinhas de microfone e câmera", Get<UIElement>("MicDot").Visibility == Visibility.Visible && Get<UIElement>("CamDot").Visibility == Visibility.Visible); Wait(0.7); Photo("fechada_microfone");
+        Set("_lyrics", LyricsService.ParseLrc("[00:00.00]esta é a linha cantada agora\n[59:00.00]fim"));
+        Call("ShowMedia", new MediaInfo { Title = "Música", Artist = "Banda", HasMedia = true, IsPlaying = true, EndTime = TimeSpan.FromMinutes(4) }); Wait(1);
+        Check("letra na ilha fechada", Get<TextBlock>("MarqueeText").Text == "esta é a linha cantada agora"); Photo("fechada_letra");
+        Expand(); Tab("BtnTabMedia"); Photo("midia_letra");
+        Set("_lyrics", new List<(TimeSpan, string)>()); Call("ShowMedia", new MediaInfo());
+
+        // ---- Sistema, ajustes e demais abas
         Tab("BtnTabTools"); Photo("sistema");
+        Click(Get<Button>("BtnSettings")); Wait(0.6); Photo("ajustes");
+        OptionItem Option(string list, string title) => Get<ItemsControl>(list).Items.Cast<OptionItem>().First(o => o.Title == title);
+        Check("letra vem desligada", !Option("IslandOptions", "Letra da música").IsOn);
+        Option("TabOptions", "Aura").IsOn = false; Option("TabOptions", "Traduzir").IsOn = false; Option("IslandOptions", "Ações rápidas").IsOn = false; Wait(0.3);
+        Check("abas desligadas somem", !Get<UIElement>("BtnTabAi").IsVisible && !Get<UIElement>("BtnTabTranslate").IsVisible && Get<UIElement>("BtnTabFiles").IsVisible);
+        var stored = SettingsService.LoadSettings();
+        Check("ajustes ficam salvos", stored.HiddenTabs.Count == 2 && !stored.QuickActions && !stored.Lyrics);
+        Enter("CalendarInput", "http://inseguro.com/a.ics");
+        Check("calendário recusa link sem https", Get<TextBlock>("CalendarStatus").Text.Contains("https") && SettingsService.LoadSettings().CalendarUrl == "");
+        All<System.Windows.Controls.ScrollViewer>(Get<UIElement>("ToolsSettings")).First().ScrollToEnd(); Wait(0.5); Photo("ajustes_fim");
+        Click(Get<Button>("BtnSettingsBack")); Wait(0.5);
+        Check("ações rápidas desligadas somem", !Get<UIElement>("QuickActionsPanel").IsVisible); Photo("sistema_enxuto");
+        Option("TabOptions", "Aura").IsOn = true; Option("TabOptions", "Traduzir").IsOn = true;
         foreach (var t in new[] { "BtnTabMedia", "BtnTabAi", "BtnTabSearch", "BtnTabApps", "BtnTabTranslate" }) { Tab(t); Photo(t); }
 
         // ---- Tela cheia

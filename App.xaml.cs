@@ -14,7 +14,7 @@ namespace DynamicIsland
         protected override void OnStartup(StartupEventArgs e)
         {
             // Only one island at a time (auto-start + a manual launch used to open two of them)
-            _singleInstanceMutex = new Mutex(true, @"Local\DynamicIslandPC_SingleInstance", out bool createdNew);
+            _singleInstanceMutex = new Mutex(true, @"Local\DynamicIslandPC_SingleInstance" + (Services.SettingsService.IsTest ? "_Teste" : ""), out bool createdNew);
             if (!createdNew)
             {
                 Shutdown();

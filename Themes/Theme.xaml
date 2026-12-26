@@ -146,7 +146,7 @@
     <Style x:Key="IslandTab" TargetType="RadioButton">
         <Setter Property="GroupName" Value="IslandTabs"/>
         <Setter Property="Height" Value="30"/>
-        <Setter Property="Margin" Value="0,0,2,0"/>
+        <Setter Property="Margin" Value="0,0,1,0"/>
         <Setter Property="Cursor" Value="Hand"/>
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
         <Setter Property="FocusVisualStyle" Value="{StaticResource FocusRing}"/>
@@ -154,7 +154,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Bd" Background="Transparent" CornerRadius="16" Padding="10,0" MinWidth="36">
+                    <Border x:Name="Bd" Background="Transparent" CornerRadius="16" Padding="9,0" MinWidth="33">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                             <TextBlock Style="{StaticResource Icon}" Text="{TemplateBinding Tag}" FontSize="15" Foreground="{TemplateBinding Foreground}"/>
                             <TextBlock x:Name="Label" Text="{TemplateBinding Content}" Margin="8,0,2,0" FontSize="12.5" FontWeight="SemiBold"
@@ -206,15 +206,16 @@
         <Setter Property="SelectionBrush" Value="#FF6E6E76"/>
         <Setter Property="FontSize" Value="13"/>
         <Setter Property="Height" Value="34"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="AutomationProperties.Name" Value="{Binding Tag, RelativeSource={RelativeSource Self}}"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="TextBox">
                     <Border x:Name="Bd" Background="{StaticResource SurfaceBrush}" BorderBrush="Transparent" BorderThickness="1" CornerRadius="10">
                         <Grid>
-                            <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Margin="13,0,10,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                            <TextBlock x:Name="Hint" Text="{TemplateBinding Tag}" Margin="13,6,10,6" VerticalAlignment="{TemplateBinding VerticalContentAlignment}" IsHitTestVisible="False"
                                        Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/>
-                            <ScrollViewer x:Name="PART_ContentHost" Margin="10,0" VerticalAlignment="Center"/>
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="10,6" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>

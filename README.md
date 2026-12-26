@@ -1,6 +1,6 @@
 # Dynamic Island PC
 
-A Dynamic Island for Windows: a small floating pill that shows what is playing, the time, the weather and the battery, keeps your files, copies and timer at hand, and opens into a panel with everyday tools. The interface is in Brazilian Portuguese.
+A Dynamic Island for Windows: a small floating pill that shows what is playing, the time, the weather and the battery, keeps your files, copies, reminders and timer at hand, and opens into a panel with everyday tools. The interface is in Brazilian Portuguese.
 
 ![Dynamic Island](docs/screenshot.png)
 
@@ -30,18 +30,30 @@ Requires Windows 10 (2004 or later) or 11, 64-bit, and the [.NET 6 Desktop Runti
 | Atalhos | App shortcuts. Right-click or Delete removes one |
 | Arquivos | File tray: drop files, drag them out later, one or all. Converts documents and images |
 | Copiados | Last 30 copied texts, links, images and files. Click to copy again |
+| Agenda | Reminders in plain Portuguese ("amanhã 9h dentista"), notes, and your calendar from an iCal link |
 | Traduzir | Select text on the screen to read and translate it |
-| Sistema | Weather, CPU, memory, battery, screen recording to MP4, start with Windows, alerts, hide in full screen |
+| Sistema | Weather, CPU, memory, battery, screen recording to MP4, quick actions (screenshot, light/dark theme, lock, sleep) and settings |
 | Clock | Timer with focus and break presets, shown on the closed island |
+
+## Settings
+
+Open **Sistema > Ajustes** to turn each feature and tab on or off. Whatever is off takes no space.
+
+- Windows notifications on the island. Click one to open its app.
+- Orange and green dots while an app uses the microphone or the camera.
+- Next appointment, one hour before it starts.
+- Follow the mouse between monitors.
+- Synced lyrics from [LRCLIB](https://lrclib.net), off by default.
 
 ## Good to know
 
+- The calendar link, reminders and notes stay on your PC. Notifications are shown and not stored.
 - The AI uses a free service that allows about one answer every 45 seconds. The app waits and retries by itself.
 - The file tray only keeps paths. Your files stay where they are.
 - Copy history stays in memory, is never saved or sent, and skips copies that password managers mark as private. It can be turned off.
 - The island hides while a game or video is in full screen on the same monitor. Alerts show charger, low battery and Bluetooth changes.
 - Screen recordings have no sound. They are saved in `Videos\Dynamic Island`.
-- AI questions, text to translate, music searches and the weather city are sent to online services. A simple click in the translator, without selecting an area, translates the whole screen.
+- AI questions, text to translate, music searches, the weather city and, with lyrics on, the song title and artist are sent to online services. A simple click in the translator, without selecting an area, translates the whole screen.
 
 ## Build
 

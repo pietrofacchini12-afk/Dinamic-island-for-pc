@@ -42,6 +42,7 @@ namespace DynamicIsland
         private const double CompactHeight = 34, ExpandedWidth = 520;
         private const double WindowWidth = 860, WindowHeight = 760; // constants: WPF changes Width/Height itself when the scale changes
 
+        private const int Fps = 20; // the small loops (bars, long title) run all the time
         private SpringAnimation? _spring;
         private bool _isExpanded;
         private bool _isInitialized; // settings loaded: XAML raises Checked/ValueChanged before that
@@ -70,6 +71,9 @@ namespace DynamicIsland
         private async void Window_Loaded(object sender, RoutedEventArgs e)
         {
             Win32Api.SetupTransparentWindow(this);
+            // A transparent window drawn by the graphics card is copied back to memory on every frame, which cost twice
+            // the processor time of drawing something this small directly
+            ((HwndSource)PresentationSource.FromVisual(this)).CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
 
             _settings = SettingsService.LoadSettings();
             // -1,-1 = never moved. Other negative values are valid: a monitor to the left of the main one.
@@ -78,7 +82,6 @@ namespace DynamicIsland
             MoveAnchor(moved ? (_settings.PositionX + SavedOffsetX) * scale : System.Windows.Forms.Screen.PrimaryScreen!.Bounds.Width / 2.0,
                        moved ? _settings.PositionY * scale : 12 * scale);
             SystemEvents.DisplaySettingsChanged += DisplaySettingsChanged;
-            ChkAutoStart.IsChecked = _settings.AutoStartWithWindows;
 
             _spring = new SpringAnimation(IslandBorder.Width, IslandBorder.Height, UpdatePill);
             AudioDeviceManager.Initialize();
@@ -86,7 +89,7 @@ namespace DynamicIsland
             UpdateClock();
             ShowMedia(new MediaInfo());
 
-            _clockTimer.Tick += (s, a) => { UpdateClock(); UpdateSongProgress(); UpdateTimer(); UpdateFullScreen(); };
+            _clockTimer.Tick += (s, a) => { UpdateClock(); UpdateSongProgress(); UpdateTimer(); FollowMouse(); UpdateFullScreen(); };
             _weatherTimer.Tick += async (s, a) => await UpdateWeatherAsync();
             _musicSearchTimer.Tick += async (s, a) => { _musicSearchTimer.Stop(); await SearchMusicAsync(); };
             _volumeTimer.Tick += (s, a) => SyncVolume();
@@ -97,6 +100,7 @@ namespace DynamicIsland
             _volumeTimer.Start();
 
             StartExtras();
+            StartOptions();
             _isInitialized = true;
             SettingsService.SetAutoStart(_settings.AutoStartWithWindows); // keeps the path right if the exe moved
 
@@ -192,7 +196,10 @@ namespace DynamicIsland
 
         private void Window_MouseUp(object sender, MouseButtonEventArgs e)
         {
-            if (_isDragging && e.ChangedButton == MouseButton.Left) ReleaseMouseCapture();
+            if (!_isDragging || e.ChangedButton != MouseButton.Left) return;
+            bool click = !_dragMoved;
+            ReleaseMouseCapture();
+            if (click && !_isExpanded) AlertClicked();
         }
 
         private void Window_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
@@ -244,9 +251,10 @@ namespace DynamicIsland
                 AnimateTo(ExpandedWidth, ExpandedView.ActualHeight + 2);
                 return;
             }
-            double width = _media?.HasMedia == true ? 290 : 236;
+            double width = LyricsText.Visibility == Visibility.Visible ? 350 : _media?.HasMedia == true || NextEventText() != null ? 290 : 236;
             if (CompactRec.Visibility == Visibility.Visible) width += 50;
             if (CompactTimer.Visibility == Visibility.Visible) width += _countdown.Remaining(DateTime.Now).TotalHours >= 1 ? 72 : 60;
+            if (CompactPrivacy.Visibility == Visibility.Visible) width += 22;
             if (CompactAlert.Visibility == Visibility.Visible)
             {
                 CompactAlertText.Measure(new System.Windows.Size(double.PositiveInfinity, double.PositiveInfinity));
@@ -271,7 +279,7 @@ namespace DynamicIsland
             if (_isExpanded == expand) return;
             _isExpanded = expand;
             HideVolumeToast();
-            if (expand && _alertSticky) BtnTabTimer.IsChecked = true; // opened because the timer rang
+            StickyBar.Visibility = Visibility.Collapsed;
             HideAlert();
             if (expand) _alarm.Stop();
             UpdateFullScreen();
@@ -296,12 +304,14 @@ namespace DynamicIsland
             var pages = new (System.Windows.Controls.RadioButton Tab, FrameworkElement Page)[]
             {
                 (BtnTabMedia, PageMedia), (BtnTabAi, PageAi), (BtnTabSearch, PageSearch), (BtnTabApps, PageApps),
-                (BtnTabFiles, PageFiles), (BtnTabClip, PageClip), (BtnTabTranslate, PageTranslate),
+                (BtnTabFiles, PageFiles), (BtnTabClip, PageClip), (BtnTabAgenda, PageAgenda), (BtnTabTranslate, PageTranslate),
                 (BtnTabTools, PageTools), (BtnTabTimer, PageTimer)
             };
             foreach (var (tab, page) in pages) page.Visibility = tab == sender ? Visibility.Visible : Visibility.Collapsed;
             FadeIn(pages.First(p => p.Tab == sender).Page);
             if (sender == BtnTabTools) _ = UpdateWeatherAsync();
+            if (sender == BtnTabAgenda) ShowAgenda();
+            ShowSettings(false);
             FocusInput();
         }
 
@@ -309,7 +319,7 @@ namespace DynamicIsland
         private void FocusInput()
         {
             if (!_isExpanded) return;
-            var input = PageTimer.IsVisible && !_countdown.IsActive ? TimerInput : PageAi.IsVisible ? AiQuestionInput : PageSearch.IsVisible ? GlobalSearchInput : null;
+            var input = PageTimer.IsVisible && !_countdown.IsActive ? TimerInput : PageAgenda.IsVisible ? AgendaInput : PageAi.IsVisible ? AiQuestionInput : PageSearch.IsVisible ? GlobalSearchInput : null;
             if (input != null) Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(() => input.Focus()));
         }
         #endregion
@@ -334,14 +344,15 @@ namespace DynamicIsland
             if (msg == Win32Api.WM_HOTKEY && wParam.ToInt32() == HotkeyId)
             {
                 handled = true;
-                SetExpandedState(!_isExpanded);
+                if (!_isExpanded && _alertSticky) AlertClicked(); // timer or reminder ringing: goes to its tab
+                else SetExpandedState(!_isExpanded);
                 if (_isExpanded)
                 {
                     Activate();
                     FocusInput();
                 }
             }
-            else if (msg == Win32Api.WM_CLIPBOARDUPDATE && _settings.KeepClipboard) _ = _clipboard.ReadClipboardAsync();
+            else if (msg == Win32Api.WM_CLIPBOARDUPDATE && _settings.KeepClipboard && TabOn(BtnTabClip)) _ = _clipboard.ReadClipboardAsync();
             return IntPtr.Zero;
         }
 
@@ -352,6 +363,7 @@ namespace DynamicIsland
                 if (TranslateLangCombo.IsDropDownOpen || ConvertTargetFormatCombo.IsDropDownOpen) return; // Esc closes the list first
                 e.Handled = true;
                 if (CityInput.IsVisible) ShowCityInput(false);
+                else if (ToolsSettings.IsVisible) ShowSettings(false);
                 else SetExpandedState(false);
                 return;
             }
@@ -381,7 +393,7 @@ namespace DynamicIsland
         private void Window_MouseDoubleClick(object sender, MouseButtonEventArgs e)
         {
             // Raised even when a child handled the click: a double click on a word or a button must not close the island
-            if (e.ChangedButton != MouseButton.Left) return;
+            if (e.ChangedButton != MouseButton.Left || DateTime.Now - _alertClickedAt < TimeSpan.FromSeconds(1)) return;
             if (IsInside(e.OriginalSource as DependencyObject, x => x is System.Windows.Controls.Primitives.TextBoxBase or
                     System.Windows.Controls.Primitives.ButtonBase or ListBox or ComboBox or Slider or System.Windows.Controls.Primitives.ScrollBar)) return;
             SetExpandedState(!_isExpanded);
@@ -404,7 +416,7 @@ namespace DynamicIsland
             var now = DateTime.Now;
             CompactClockText.Text = now.ToString("HH:mm");
             BtnTabTimer.Content = CompactClockText.Text;
-            if (_media?.HasMedia != true) MarqueeText.Text = now.ToString("ddd, d 'de' MMM").Replace(".", "");
+            UpdateMarquee();
             if (_recorder.IsRecording)
             {
                 string elapsed = FormatTime(now - _recorder.StartedAt);
@@ -461,9 +473,7 @@ namespace DynamicIsland
             bool artChanged = !ReferenceEquals(_media?.AlbumArt, info.AlbumArt) || _media == null;
             _media = info;
 
-            MarqueeText.Text = info.HasMedia
-                ? string.IsNullOrEmpty(info.Artist) ? info.Title : $"{info.Title}  •  {info.Artist}"
-                : MarqueeText.Text;
+            _ = LoadLyricsAsync();
             ExpandedTitleText.Text = info.Title;
             ExpandedArtistText.Text = info.Artist;
             PlaybackControls.IsEnabled = SeekSlider.IsEnabled = info.HasMedia;
@@ -533,7 +543,7 @@ namespace DynamicIsland
             var animation = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
             void Key(double value, double seconds) => animation.KeyFrames.Add(new LinearDoubleKeyFrame(value, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(seconds))));
             Key(0, 0); Key(0, 2); Key(-overflow - 2, 2 + travel); Key(-overflow - 2, 4 + travel); Key(0, 4 + travel * 2);
-            Timeline.SetDesiredFrameRate(animation, 30);
+            Timeline.SetDesiredFrameRate(animation, Fps);
             MarqueeText.BeginAnimation(Canvas.LeftProperty, animation);
         }
 
@@ -564,7 +574,7 @@ namespace DynamicIsland
                 if (animate)
                 {
                     wave = new DoubleAnimation(0.22, peaks[i], TimeSpan.FromSeconds(seconds[i])) { AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase() };
-                    Timeline.SetDesiredFrameRate(wave, 24);
+                    Timeline.SetDesiredFrameRate(wave, Fps);
                 }
                 scale.BeginAnimation(ScaleTransform.ScaleYProperty, wave);
             }
@@ -945,13 +955,6 @@ namespace DynamicIsland
         }
 
         private void BtnOpenVideo_Click(object sender, RoutedEventArgs e) => ShowInFolder(_recorder.OutputPath);
-
-        private void ChkAutoStart_Changed(object sender, RoutedEventArgs e)
-        {
-            if (!_isInitialized) return;
-            _settings.AutoStartWithWindows = ChkAutoStart.IsChecked == true;
-            SettingsService.SaveSettings(_settings);
-        }
         #endregion
 
         #region Quick apps
@@ -1057,6 +1060,7 @@ namespace DynamicIsland
             _volumeToastTimer.Stop();
             _spring?.Stop();
             StopExtras();
+            StopOptions();
             if (_hotkeyRegistered) Win32Api.UnregisterHotKey(new WindowInteropHelper(this).Handle, HotkeyId);
             _hwndSource?.RemoveHook(WndProc);
             _telemetry.Stop();

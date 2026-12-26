@@ -46,8 +46,6 @@ namespace DynamicIsland
         private void StartExtras()
         {
             ChkKeepClipboard.IsChecked = _settings.KeepClipboard;
-            ChkFullScreen.IsChecked = _settings.HideInFullScreen;
-            ChkAlerts.IsChecked = _settings.ShowAlerts;
 
             foreach (var path in _settings.Shelf) _shelf.Add(new ShelfItem { Path = path });
             ShelfItems.ItemsSource = _shelf;
@@ -334,9 +332,14 @@ namespace DynamicIsland
             ShowTimer();
             if (!finished) return;
             TimerCaption.Text = $"Acabou às {DateTime.Now:HH:mm}. Quer começar outro?";
-            _alarm.Open(new Uri(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", "Alarm01.wav")));
+            PlaySound("Alarm01.wav");
+            ShowAlert("\uE916", "O tempo acabou", "OrangeBrush", 30, true, () => OpenTab(BtnTabTimer));
+        }
+
+        private void PlaySound(string file)
+        {
+            _alarm.Open(new Uri(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Media", file)));
             _alarm.Play();
-            ShowAlert("\uE916", "O tempo acabou", "OrangeBrush", 30, true);
         }
 
         private void ShowTimer()
@@ -366,12 +369,29 @@ namespace DynamicIsland
         #region Alerts
         private readonly DispatcherTimer _alertTimer = new();
         private bool _alertSticky;
+        private Action? _alertClick;
+        private DateTime _alertClickedAt;
 
-        /// <summary>Shows a short message on the closed island. A sticky one (timer) is not replaced by others.</summary>
-        private void ShowAlert(string glyph, string text, string brush, double seconds = 3, bool sticky = false)
+        /// <summary>
+        /// Shows a short message on the closed island; a click on it runs the action. A sticky one (timer, reminder) is
+        /// not replaced by others and also shows on the open island.
+        /// </summary>
+        private void ShowAlert(string glyph, string text, string brush, double seconds = 3, bool sticky = false, Action? click = null, ImageSource? icon = null)
         {
-            if (_isExpanded || _isClosing || (_alertSticky && !sticky)) return;
+            if (_isClosing || (_alertSticky && !sticky)) return;
+            if (_isExpanded)
+            {
+                if (!sticky) return;
+                StickyIcon.Text = glyph;
+                StickyText.Text = text;
+                StickyBar.Visibility = Visibility.Visible;
+                return;
+            }
             _alertSticky = sticky;
+            _alertClick = click;
+            CompactAlertImage.Source = icon;
+            CompactAlertImage.Visibility = icon != null ? Visibility.Visible : Visibility.Collapsed;
+            CompactAlertIcon.Visibility = icon != null ? Visibility.Collapsed : Visibility.Visible;
             CompactAlertIcon.Text = glyph;
             CompactAlertText.Text = text;
             CompactAlertIcon.Foreground = (Brush)FindResource(brush);
@@ -389,10 +409,28 @@ namespace DynamicIsland
         {
             _alertTimer.Stop();
             _alertSticky = false;
+            _alertClick = null;
             if (CompactAlert.Visibility != Visibility.Visible) return;
             CompactAlert.Visibility = Visibility.Collapsed;
             UpdateCompactLayers();
             FitPill();
+        }
+
+        /// <summary>A click (not a drag) on the message.</summary>
+        private void AlertClicked()
+        {
+            var click = _alertClick;
+            if (click == null) return;
+            _alertClickedAt = DateTime.Now;
+            HideAlert();
+            _alarm.Stop();
+            click();
+        }
+
+        private void BtnStickyOk_Click(object sender, RoutedEventArgs e)
+        {
+            StickyBar.Visibility = Visibility.Collapsed;
+            _alarm.Stop();
         }
 
         /// <summary>Alert, volume bar and normal content share the same place: only one shows.</summary>
@@ -421,13 +459,6 @@ namespace DynamicIsland
             if (now.IsCharging) return null;
             return new[] { 20, 10, 5 }.Any(limit => before.BatteryPercent > limit && now.BatteryPercent <= limit) ? $"Bateria fraca, {now.BatteryPercent}%" : null;
         }
-
-        private void ChkAlerts_Changed(object sender, RoutedEventArgs e)
-        {
-            if (!_isInitialized) return;
-            _settings.ShowAlerts = ChkAlerts.IsChecked == true;
-            SettingsService.SaveSettings(_settings);
-        }
         #endregion
 
         #region Full screen
@@ -438,13 +469,6 @@ namespace DynamicIsland
                         && Win32Api.IsFullScreenAppOn(Win32Api.MonitorAt((int)PillPosition().X, (int)PillPosition().Y + 4));
             var visibility = hide ? Visibility.Hidden : Visibility.Visible;
             if (IslandBorder.Visibility != visibility) IslandBorder.Visibility = visibility;
-        }
-
-        private void ChkFullScreen_Changed(object sender, RoutedEventArgs e)
-        {
-            if (!_isInitialized) return;
-            _settings.HideInFullScreen = ChkFullScreen.IsChecked == true;
-            SettingsService.SaveSettings(_settings);
         }
         #endregion
     }

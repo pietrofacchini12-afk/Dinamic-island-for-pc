@@ -1,3 +1,18 @@
+# Mais funções, com liga e desliga (26/12/2026, terceira versão do dia)
+
+- **Ajustes** (aba Sistema, botão Ajustes): liga e desliga cada função e cada aba. O que está desligado não ocupa espaço.
+- **Notificações do Windows** na ilha fechada, com o ícone do app. Clique para abrir o app.
+- **Agenda**: lembretes escritos do seu jeito ("amanhã 9h dentista", "em 20 min forno"), notas que se salvam sozinhas e o
+  seu calendário, colando o link iCal em Ajustes. O próximo compromisso aparece na ilha uma hora antes.
+- **Microfone e câmera em uso**: bolinha laranja e verde. Passe o mouse para ver qual app.
+- **Segue o mouse** entre monitores, mantendo a mesma posição.
+- **Ações rápidas**: print, tema claro ou escuro, bloquear e suspender.
+- **Letra da música** sincronizada, desligada de fábrica. Ligada, envia o nome da música e do artista ao site lrclib.net.
+- Timer e lembretes agora avisam também com a ilha aberta.
+- **Consumo menor**: sem música, cerca de 2% de um núcleo do processador. Com música, a animação gasta bem menos que antes.
+
+---
+
 # Funções novas (26/12/2026, segunda versão do dia)
 
 - **Bandeja de arquivos** (aba Arquivos): solte arquivos ou pastas na ilha, mesmo fechada, e arraste depois para outro app

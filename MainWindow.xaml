@@ -61,6 +61,10 @@
                                 <Ellipse Width="8" Height="8" Fill="{StaticResource RedBrush}" Margin="0,0,5,0"/>
                                 <TextBlock x:Name="CompactRecTime" Style="{StaticResource Body}" FontSize="12" Foreground="{StaticResource RedBrush}" Text="0:00"/>
                             </StackPanel>
+                            <StackPanel x:Name="CompactPrivacy" Orientation="Horizontal" Background="Transparent" Margin="0,0,8,0" Visibility="Collapsed">
+                                <Ellipse x:Name="MicDot" Width="7" Height="7" Fill="{StaticResource OrangeBrush}" Margin="0,0,3,0"/>
+                                <Ellipse x:Name="CamDot" Width="7" Height="7" Fill="{StaticResource GreenBrush}" Margin="0,0,3,0"/>
+                            </StackPanel>
                             <StackPanel x:Name="CompactTimer" Orientation="Horizontal" Margin="0,0,10,0" Visibility="Collapsed">
                                 <TextBlock Style="{StaticResource Icon}" Text="&#xE916;" FontSize="12" Foreground="{StaticResource OrangeBrush}" Margin="0,0,4,0"/>
                                 <TextBlock x:Name="CompactTimerText" Style="{StaticResource Body}" FontSize="12.5" FontWeight="SemiBold" Foreground="{StaticResource OrangeBrush}"/>
@@ -74,6 +78,7 @@
                     <!-- Short messages: battery, Bluetooth, timer -->
                     <StackPanel x:Name="CompactAlert" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
                         <TextBlock x:Name="CompactAlertIcon" Style="{StaticResource Icon}" FontSize="15"/>
+                        <Image x:Name="CompactAlertImage" Width="18" Height="18" RenderOptions.BitmapScalingMode="HighQuality" Visibility="Collapsed"/>
                         <TextBlock x:Name="CompactAlertText" Style="{StaticResource Body}" FontSize="12.5" FontWeight="SemiBold" MaxWidth="266" Margin="8,0,0,0"/>
                     </StackPanel>
 
@@ -98,7 +103,17 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
+
+                            <!-- Timer and reminders that go off while the island is open -->
+                            <Border x:Name="StickyBar" Grid.Row="2" Background="{StaticResource SurfaceBrush}" CornerRadius="12" Padding="12,6,6,6" Margin="0,12,0,0" Visibility="Collapsed">
+                                <DockPanel>
+                                    <TextBlock x:Name="StickyIcon" Style="{StaticResource Icon}" Foreground="{StaticResource OrangeBrush}" Margin="0,0,10,0"/>
+                                    <Button x:Name="BtnStickyOk" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Click="BtnStickyOk_Click" Content="OK" Margin="10,0,0,0"/>
+                                    <TextBlock x:Name="StickyText" Style="{StaticResource Body}" FontWeight="SemiBold"/>
+                                </DockPanel>
+                            </Border>
 
                             <!-- Top bar: tabs on the left, window buttons in their own column -->
                             <Grid Margin="-6,0,-6,9">
@@ -113,6 +128,7 @@
                                     <RadioButton x:Name="BtnTabApps" Style="{StaticResource IslandTab}" Checked="Tab_Checked" Tag="&#xECAA;" Content="Atalhos"/>
                                     <RadioButton x:Name="BtnTabFiles" Style="{StaticResource IslandTab}" Checked="Tab_Checked" Tag="&#xE8B7;" Content="Arquivos"/>
                                     <RadioButton x:Name="BtnTabClip" Style="{StaticResource IslandTab}" Checked="Tab_Checked" Tag="&#xE8C8;" Content="Copiados"/>
+                                    <RadioButton x:Name="BtnTabAgenda" Style="{StaticResource IslandTab}" Checked="Tab_Checked" Tag="&#xE787;" Content="Agenda"/>
                                     <RadioButton x:Name="BtnTabTranslate" Style="{StaticResource IslandTab}" Checked="Tab_Checked" Tag="&#xE774;" Content="Traduzir"/>
                                     <RadioButton x:Name="BtnTabTools" Style="{StaticResource IslandTab}" Checked="Tab_Checked" Tag="&#xE713;" Content="Sistema"/>
                                 </StackPanel>
@@ -179,6 +195,7 @@
                                         </StackPanel>
                                     </Grid>
 
+                                    <TextBlock x:Name="LyricsText" Style="{StaticResource Body}" FontSize="14" FontWeight="SemiBold" Height="20" HorizontalAlignment="Center" Margin="0,10,0,0" Visibility="Collapsed"/>
                                     <TextBox x:Name="SpotifySearchInput" Style="{StaticResource Field}" Margin="0,11,0,0" Tag="Buscar música no Spotify"
                                              TextChanged="SpotifySearchInput_TextChanged" KeyDown="SpotifySearchInput_KeyDown"/>
                                     <ScrollViewer x:Name="MusicResultsScroll" VerticalScrollBarVisibility="Auto" MaxHeight="144" Margin="0,6,0,0" Visibility="Collapsed">
@@ -477,6 +494,37 @@
                                     </Grid>
                                 </StackPanel>
 
+                                <!-- AGENDA -->
+                                <StackPanel x:Name="PageAgenda" Visibility="Collapsed">
+                                    <TextBox x:Name="AgendaInput" Style="{StaticResource Field}" Tag="Novo lembrete: amanhã 9h dentista" KeyDown="AgendaInput_KeyDown"/>
+                                    <ScrollViewer x:Name="AgendaScroll" VerticalScrollBarVisibility="Auto" MaxHeight="136" Margin="0,6,-8,0">
+                                        <ItemsControl x:Name="AgendaItems" Margin="0,0,8,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Height="34">
+                                                        <TextBlock x:Name="Kind" Style="{StaticResource Icon}" Text="{Binding Glyph}" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,0,12,0"/>
+                                                        <Button x:Name="Delete" DockPanel.Dock="Right" Style="{StaticResource IconButton}" Click="AgendaDelete_Click" Content="&#xE711;" FontSize="11" ToolTip="Apagar lembrete" AutomationProperties.Name="Apagar lembrete"/>
+                                                        <TextBlock x:Name="When" DockPanel.Dock="Right" Style="{StaticResource Caption}" FontSize="12.5" Text="{Binding Detail}" Margin="10,0,6,0"/>
+                                                        <TextBlock Style="{StaticResource Body}" Text="{Binding Text}"/>
+                                                    </DockPanel>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding Reminder}" Value="{x:Null}">
+                                                            <Setter TargetName="Delete" Property="Visibility" Value="Hidden"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding Late}" Value="True">
+                                                            <Setter TargetName="When" Property="Foreground" Value="{StaticResource OrangeBrush}"/>
+                                                            <Setter TargetName="Kind" Property="Foreground" Value="{StaticResource OrangeBrush}"/>
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <TextBlock x:Name="AgendaStatus" Style="{StaticResource Caption}" FontSize="12.5" TextWrapping="Wrap" Margin="4,10,0,2"/>
+                                    <TextBox x:Name="NotesInput" Style="{StaticResource Field}" Tag="Notas" Height="76" Margin="0,8,0,0" AcceptsReturn="True" TextWrapping="Wrap" VerticalContentAlignment="Top"
+                                             VerticalScrollBarVisibility="Auto" TextChanged="NotesInput_TextChanged"/>
+                                </StackPanel>
+
                                 <!-- TIMER -->
                                 <Grid x:Name="PageTimer" Visibility="Collapsed">
                                     <StackPanel x:Name="TimerIdle">
@@ -512,6 +560,46 @@
 
                                 <!-- SYSTEM -->
                                 <Grid x:Name="PageTools" Visibility="Collapsed">
+                                <StackPanel x:Name="ToolsSettings" Visibility="Collapsed">
+                                    <StackPanel.Resources>
+                                        <DataTemplate x:Key="OptionTemplate">
+                                            <CheckBox Style="{StaticResource Switch}" Height="32" Margin="0,0,24,0" Content="{Binding Title}" IsChecked="{Binding IsOn, Mode=TwoWay}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Title}">
+                                                <CheckBox.Resources>
+                                                    <Style TargetType="ToolTip" BasedOn="{StaticResource {x:Type ToolTip}}">
+                                                        <Style.Triggers><DataTrigger Binding="{Binding Content, RelativeSource={RelativeSource Self}}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                                                    </Style>
+                                                </CheckBox.Resources>
+                                            </CheckBox>
+                                        </DataTemplate>
+                                        <ItemsPanelTemplate x:Key="TwoColumns"><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                                        <Style x:Key="Section" TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                            <Setter Property="FontSize" Value="12"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                            <Setter Property="Margin" Value="0,10,0,2"/>
+                                        </Style>
+                                    </StackPanel.Resources>
+                                    <DockPanel>
+                                        <Button x:Name="BtnSettingsBack" Style="{StaticResource IconButton}" Click="BtnSettingsBack_Click" Content="&#xE72B;" FontSize="13" Margin="-6,0,4,0" ToolTip="Voltar (Esc)" AutomationProperties.Name="Voltar"/>
+                                        <TextBlock Style="{StaticResource Body}" FontSize="15" FontWeight="SemiBold" Text="Ajustes"/>
+                                    </DockPanel>
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="262" Margin="0,0,-8,0">
+                                        <StackPanel Margin="0,0,-8,0">
+                                            <TextBlock Style="{StaticResource Section}" Text="Mostrar na ilha" Margin="0,4,0,2"/>
+                                            <ItemsControl x:Name="IslandOptions" Focusable="False" ItemTemplate="{StaticResource OptionTemplate}" ItemsPanel="{StaticResource TwoColumns}"/>
+                                            <TextBlock Style="{StaticResource Section}" Text="Comportamento"/>
+                                            <ItemsControl x:Name="BehaviorOptions" Focusable="False" ItemTemplate="{StaticResource OptionTemplate}" ItemsPanel="{StaticResource TwoColumns}"/>
+                                            <TextBlock Style="{StaticResource Section}" Text="Abas"/>
+                                            <ItemsControl x:Name="TabOptions" Focusable="False" ItemTemplate="{StaticResource OptionTemplate}" ItemsPanel="{StaticResource TwoColumns}"/>
+                                            <StackPanel x:Name="CalendarPanel" Margin="0,0,24,4">
+                                                <TextBlock Style="{StaticResource Section}" Text="Calendário"/>
+                                                <TextBox x:Name="CalendarInput" Style="{StaticResource Field}" Tag="Cole o link iCal e aperte Enter" Margin="0,4,0,0" KeyDown="CalendarInput_KeyDown"/>
+                                                <TextBlock x:Name="CalendarStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="2,6,0,0"
+                                                           Text="No Google Agenda: Configurações, sua agenda, Endereço secreto no formato iCal. O link fica só neste PC."/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </StackPanel>
+                                <Grid x:Name="ToolsMain">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="28"/>
@@ -555,13 +643,14 @@
                                         </StackPanel>
                                     </StackPanel>
 
-                                    <Grid Grid.ColumnSpan="3" VerticalAlignment="Bottom" Margin="0,128,0,0">
-                                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="28"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
+                                    <DockPanel Grid.ColumnSpan="3" VerticalAlignment="Bottom" Margin="0,128,0,0">
+                                        <Button x:Name="BtnSettings" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Click="BtnSettings_Click" Content="Ajustes" Margin="8,0,0,0"/>
+                                        <StackPanel x:Name="QuickActionsPanel" DockPanel.Dock="Right" Orientation="Horizontal">
+                                            <Button x:Name="BtnSnip" Style="{StaticResource IconButton}" Click="BtnSnip_Click" Content="&#xE7A8;" FontSize="16" ToolTip="Tirar print de uma área" AutomationProperties.Name="Tirar print"/>
+                                            <Button x:Name="BtnTheme" Style="{StaticResource IconButton}" Click="BtnTheme_Click" Content="&#xE793;" FontSize="16" Margin="4,0" ToolTip="Trocar entre tema claro e escuro" AutomationProperties.Name="Trocar tema"/>
+                                            <Button x:Name="BtnLock" Style="{StaticResource IconButton}" Click="BtnLock_Click" Content="&#xE72E;" FontSize="16" ToolTip="Bloquear o PC" AutomationProperties.Name="Bloquear"/>
+                                            <Button x:Name="BtnSleep" Style="{StaticResource IconButton}" Click="BtnSleep_Click" Content="&#xE708;" FontSize="16" Margin="4,0,0,0" ToolTip="Suspender o PC" AutomationProperties.Name="Suspender"/>
+                                        </StackPanel>
                                         <StackPanel Orientation="Horizontal">
                                             <Button x:Name="BtnRecordToggle" Style="{StaticResource SecondaryButton}" Click="BtnRecordToggle_Click">
                                                 <StackPanel Orientation="Horizontal">
@@ -571,10 +660,8 @@
                                             </Button>
                                             <Button x:Name="BtnOpenVideo" Style="{StaticResource IconButton}" Click="BtnOpenVideo_Click" Content="&#xE8B7;" Margin="6,0,0,0" ToolTip="Mostrar o vídeo na pasta" AutomationProperties.Name="Mostrar o vídeo na pasta" Visibility="Collapsed"/>
                                         </StackPanel>
-                                        <CheckBox x:Name="ChkAutoStart" Grid.Column="2" Style="{StaticResource Switch}" Content="Iniciar com o Windows" Checked="ChkAutoStart_Changed" Unchecked="ChkAutoStart_Changed" VerticalAlignment="Center"/>
-                                        <CheckBox x:Name="ChkFullScreen" Grid.Row="1" Margin="0,10,0,0" Style="{StaticResource Switch}" Content="Sumir em tela cheia" Checked="ChkFullScreen_Changed" Unchecked="ChkFullScreen_Changed" ToolTip="Esconde a ilha em jogos e vídeos em tela cheia no mesmo monitor"/>
-                                        <CheckBox x:Name="ChkAlerts" Grid.Row="1" Grid.Column="2" Margin="0,10,0,0" Style="{StaticResource Switch}" Content="Avisos de bateria e Bluetooth" Checked="ChkAlerts_Changed" Unchecked="ChkAlerts_Changed"/>
-                                    </Grid>
+                                    </DockPanel>
+                                </Grid>
                                 </Grid>
                             </Grid>
                         </Grid>

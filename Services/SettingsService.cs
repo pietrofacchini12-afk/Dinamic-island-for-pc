@@ -35,6 +35,15 @@ namespace DynamicIsland.Services
         public bool HideInFullScreen { get; set; } = true;
         public bool ShowAlerts { get; set; } = true;
         public bool KeepClipboard { get; set; } = true;
+        public bool Notifications { get; set; } = true;
+        public bool PrivacyDots { get; set; } = true;
+        public bool NextEvent { get; set; } = true;
+        public bool QuickActions { get; set; } = true;
+        public bool FollowMouse { get; set; } = true;
+        public bool Lyrics { get; set; } = false;
+        /// <summary>Private iCal address of the person's calendar.</summary>
+        public string CalendarUrl { get; set; } = string.Empty;
+        public List<string> HiddenTabs { get; set; } = new();
         /// <summary>Paths in the file tray.</summary>
         public List<string> Shelf { get; set; } = new();
         public List<QuickAppItem> QuickApps { get; set; } = new()
@@ -52,6 +61,8 @@ namespace DynamicIsland.Services
     {
         // Tests point this at a scratch folder so they never touch the real settings or the Windows startup list
         private static readonly string? TestProfile = Environment.GetEnvironmentVariable("DYNAMICISLAND_DATA");
+
+        internal static bool IsTest => TestProfile != null;
 
         internal static readonly string SettingsFolder = TestProfile ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -73,6 +84,8 @@ namespace DynamicIsland.Services
                     {
                         settings.CustomCity ??= string.Empty;
                         settings.Shelf ??= new();
+                        settings.HiddenTabs ??= new();
+                        settings.CalendarUrl ??= string.Empty;
                         if (settings.QuickApps == null || settings.QuickApps.Count == 0)
                         {
                             settings.QuickApps = new UserSettings().QuickApps;
