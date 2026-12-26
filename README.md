@@ -45,6 +45,14 @@ Open **Sistema > Ajustes** to turn each feature and tab on or off. Whatever is o
 - Follow the mouse between monitors.
 - Synced lyrics from [LRCLIB](https://lrclib.net), off by default.
 
+## Play on Spotify with one click
+
+Without setup, a song in the search opens Spotify. With **Spotify Premium** it can start right away, in the background:
+
+1. In the [Spotify dashboard](https://developer.spotify.com/dashboard), create an app. Tick **Web API** and add the redirect URI `http://127.0.0.1:8000/callback`.
+2. Copy its **Client ID** into **Sistema > Ajustes > Spotify** and press **Conectar**. No client secret is needed.
+3. Approve the login in the browser. The login is kept encrypted on your PC.
+
 ## Good to know
 
 - The calendar link, reminders and notes stay on your PC. Notifications are shown and not stored.

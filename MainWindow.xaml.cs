@@ -685,8 +685,16 @@ namespace DynamicIsland
         {
             if ((sender as Button)?.DataContext is not MusicTrackSuggestion track) return;
             StopPreview(); // the 30 s sample used to play on top of Spotify
-            OpenSpotifySearch(track.SearchTerm);
+            PlayTrack(track);
             ClearMusicSearch();
+        }
+
+        /// <summary>Starts it right away when Spotify is connected; otherwise opens the search in Spotify.</summary>
+        private async void PlayTrack(MusicTrackSuggestion track)
+        {
+            bool playing = await _spotify.PlayAsync(track.Title, track.Artist, track.Isrc, () => Open("spotify:"));
+            if (!playing && !_isClosing) OpenSpotifySearch(track.SearchTerm);
+            ShowSpotifyState();
         }
 
         private void MusicPreview_Click(object sender, RoutedEventArgs e)
@@ -710,7 +718,17 @@ namespace DynamicIsland
 
         private void SpotifySearchInput_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Enter && SpotifySearchInput.Text.Trim() is { Length: > 0 } query) OpenSpotifySearch(query);
+            if (e.Key != Key.Enter || SpotifySearchInput.Text.Trim() is not { Length: > 0 } query) return;
+            if (!_spotify.IsConnected) OpenSpotifySearch(query);
+            else PlayFirst(query);
+        }
+
+        private async void PlayFirst(string query)
+        {
+            ClearMusicSearch();
+            StopPreview();
+            var track = (await MusicSearchService.SearchTracksAsync(query, 1)).FirstOrDefault();
+            if (track != null) PlayTrack(track); else OpenSpotifySearch(query);
         }
 
         private static void OpenSpotifySearch(string query)

@@ -590,6 +590,21 @@
                                             <ItemsControl x:Name="BehaviorOptions" Focusable="False" ItemTemplate="{StaticResource OptionTemplate}" ItemsPanel="{StaticResource TwoColumns}"/>
                                             <TextBlock Style="{StaticResource Section}" Text="Abas"/>
                                             <ItemsControl x:Name="TabOptions" Focusable="False" ItemTemplate="{StaticResource OptionTemplate}" ItemsPanel="{StaticResource TwoColumns}"/>
+                                            <StackPanel Margin="0,0,24,4">
+                                                <DockPanel Margin="0,8,0,0">
+                                                    <Button x:Name="BtnSpotifyConnect" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Click="BtnSpotifyConnect_Click" Content="Conectar"/>
+                                                    <TextBlock Style="{StaticResource Section}" Text="Spotify" VerticalAlignment="Center" Margin="0"/>
+                                                </DockPanel>
+                                                <TextBlock x:Name="SpotifyStatus" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                                <StackPanel x:Name="SpotifySetup">
+                                                    <TextBox x:Name="SpotifyInput" Style="{StaticResource Field}" Tag="Client ID do seu app no Spotify" Margin="0,8,0,0"/>
+                                                    <DockPanel Margin="0,8,0,0">
+                                                        <Button x:Name="BtnSpotifyPage" DockPanel.Dock="Right" Style="{StaticResource SecondaryButton}" Click="BtnSpotifyPage_Click" Content="Abrir página" Margin="10,0,0,0" VerticalAlignment="Top"/>
+                                                        <TextBlock Style="{StaticResource Caption}" TextWrapping="Wrap" Text="Na página do Spotify, crie um app (Create app), marque Web API e use este Redirect URI:"/>
+                                                    </DockPanel>
+                                                    <TextBox x:Name="SpotifyRedirect" Style="{StaticResource Field}" IsReadOnly="True" Text="http://127.0.0.1:8000/callback" Margin="0,8,0,0" AutomationProperties.Name="Redirect URI para copiar"/>
+                                                </StackPanel>
+                                            </StackPanel>
                                             <StackPanel x:Name="CalendarPanel" Margin="0,0,24,4">
                                                 <TextBlock Style="{StaticResource Section}" Text="Calendário"/>
                                                 <TextBox x:Name="CalendarInput" Style="{StaticResource Field}" Tag="Cole o link iCal e aperte Enter" Margin="0,4,0,0" KeyDown="CalendarInput_KeyDown"/>

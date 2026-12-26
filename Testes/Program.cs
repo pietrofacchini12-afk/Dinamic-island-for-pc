@@ -8,7 +8,7 @@ using DynamicIsland.Native;
 using DynamicIsland.Services;
 
 // Testes dos serviços no Windows real:  dotnet run --project Testes [grupo...]
-// Grupos: contas, conversor, busca, audio, ocr, gravacao, online, timer, agenda, letra, isolado
+// Grupos: contas, conversor, busca, audio, ocr, gravacao, online, timer, agenda, letra, spotify, isolado
 static partial class Program
 {
     static int _failed;
@@ -23,9 +23,10 @@ static partial class Program
         Console.OutputEncoding = Encoding.UTF8;
         if (args.Length == 2 && args[0] == "isolado-dentro") { IsoladoDentro(args[1]); return _failed; }
         if (args.Length == 2 && args[0] == "isolado-janela") { IsoladoJanela(args[1]); return 0; }
-        var groups = args.Length > 0 ? args : new[] { "contas", "conversor", "busca", "audio", "ocr", "gravacao", "online", "timer", "agenda", "letra", "isolado" };
+        var groups = args.Length > 0 ? args : new[] { "contas", "conversor", "busca", "audio", "ocr", "gravacao", "online", "timer", "agenda", "letra", "spotify", "isolado" };
         string dir = Path.Combine(Path.GetTempPath(), "DynamicIslandTestes_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
+        Environment.SetEnvironmentVariable("DYNAMICISLAND_DATA", dir); // nunca os ajustes de verdade
         try
         {
             foreach (var g in groups)
@@ -44,6 +45,7 @@ static partial class Program
                         case "timer": Timer(); Avisos(); break;
                         case "agenda": Agenda(); break;
                         case "letra": await Letra(); break;
+                        case "spotify": await Spotify(); break;
                         case "isolado": Isolado(dir); break;
                         case "midia": await Midia(dir); break;
                     }

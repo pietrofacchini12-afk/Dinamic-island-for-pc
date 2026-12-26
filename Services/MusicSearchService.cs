@@ -13,6 +13,8 @@ namespace DynamicIsland.Services
         public string Album { get; set; } = string.Empty;
         public string CoverUrl { get; set; } = string.Empty;
         public string PreviewUrl { get; set; } = string.Empty;
+        /// <summary>International code of the recording, the same in every music service.</summary>
+        public string Isrc { get; set; } = string.Empty;
         public string SearchTerm => $"{Title} {Artist}";
     }
 
@@ -46,6 +48,8 @@ namespace DynamicIsland.Services
                             if (alb.TryGetProperty("cover_small", out var cov)) track.CoverUrl = cov.GetString() ?? "";
                         }
                         if (item.TryGetProperty("preview", out var prev)) track.PreviewUrl = prev.GetString() ?? "";
+
+                        if (item.TryGetProperty("isrc", out var isrc)) track.Isrc = isrc.GetString() ?? "";
 
                         list.Add(track);
                     }

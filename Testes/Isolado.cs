@@ -354,6 +354,10 @@ static partial class Program
         Check("ajustes ficam salvos", stored.HiddenTabs.Count == 2 && !stored.QuickActions && !stored.Lyrics);
         Enter("CalendarInput", "http://inseguro.com/a.ics");
         Check("calendário recusa link sem https", Get<TextBlock>("CalendarStatus").Text.Contains("https") && SettingsService.LoadSettings().CalendarUrl == "");
+        Get<System.Windows.Controls.TextBox>("SpotifyInput").Text = "abc"; Click(Get<Button>("BtnSpotifyConnect")); Wait(0.2);
+        Check("Spotify recusa Client ID errado", Get<TextBlock>("SpotifyStatus").Text.Contains("32"));
+        Get<System.Windows.Controls.TextBox>("SpotifyInput").Text = ""; Call("ShowSpotifyState", null, "TextSecondaryBrush");
+        All<System.Windows.Controls.ScrollViewer>(Get<UIElement>("ToolsSettings")).First().ScrollToVerticalOffset(330); Wait(0.5); Photo("ajustes_spotify");
         All<System.Windows.Controls.ScrollViewer>(Get<UIElement>("ToolsSettings")).First().ScrollToEnd(); Wait(0.5); Photo("ajustes_fim");
         Click(Get<Button>("BtnSettingsBack")); Wait(0.5);
         Check("ações rápidas desligadas somem", !Get<UIElement>("QuickActionsPanel").IsVisible); Photo("sistema_enxuto");

@@ -39,8 +39,11 @@ namespace DynamicIsland
         private readonly DispatcherTimer _calendarTimer = new() { Interval = TimeSpan.FromMinutes(15) };
         private readonly DispatcherTimer _notesTimer = new() { Interval = TimeSpan.FromSeconds(1) };
 
+        private readonly SpotifyService _spotify = new();
+
         private void StartOptions()
         {
+            ShowSpotifyState();
             BuildOptions();
             ApplyOptions();
 
@@ -351,6 +354,39 @@ namespace DynamicIsland
             if (LyricsText.Visibility == visibility && (!changed || media)) return;
             LyricsText.Visibility = visibility;
             if (!_isExpanded) FitPill();
+        }
+        #endregion
+
+        #region Spotify login
+        private void ShowSpotifyState(string? message = null, string brush = "TextSecondaryBrush")
+        {
+            bool on = _spotify.IsConnected;
+            SpotifySetup.Visibility = on ? Visibility.Collapsed : Visibility.Visible;
+            BtnSpotifyConnect.Content = on ? "Desconectar" : "Conectar";
+            SpotifyStatus.Text = message ?? (on ? "Conectado. Clique numa música da busca e ela já toca." : "Para tocar com um clique (precisa de Premium). Sem isso, a busca abre o Spotify.");
+            SpotifyStatus.Foreground = (Brush)FindResource(message == null && on ? "GreenBrush" : brush);
+        }
+
+        private void BtnSpotifyPage_Click(object sender, RoutedEventArgs e) => Open("https://developer.spotify.com/dashboard");
+
+        private async void BtnSpotifyConnect_Click(object sender, RoutedEventArgs e)
+        {
+            if (_spotify.IsConnected)
+            {
+                _spotify.Disconnect();
+                ShowSpotifyState();
+                return;
+            }
+            string id = SpotifyInput.Text.Trim();
+            if (id.Length != 32 || !id.All(Uri.IsHexDigit))
+            {
+                ShowSpotifyState("Cole o Client ID: são 32 letras e números.", "RedBrush");
+                return;
+            }
+            ShowSpotifyState("Termine o login no navegador.");
+            string? error = await _spotify.ConnectAsync(id, address => Open(address));
+            if (_isClosing) return;
+            ShowSpotifyState(error, "RedBrush");
         }
         #endregion
 
